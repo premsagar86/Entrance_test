@@ -121,6 +121,15 @@ model Document {
   @@map("documents")
 }
 
+model DocumentBlob {
+  key       String   @id
+  data      Bytes
+  sizeBytes Int      @map("size_bytes")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("document_blobs")
+}
+
 model Test {
   id                String           @id @default(cuid())
   title             String

@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { HttpError, assertSameOrigin, handleError, requireAdmin } from "@/lib/auth";
 import { hit } from "@/lib/rate-limit";
 import { audit } from "@/lib/audit";
-import { saveFile } from "@/lib/storage";
+import { deleteStored, saveFile } from "@/lib/storage";
 import { MAX_UPLOAD_BYTES, MIME, UploadError, validateUpload } from "@/lib/upload/validate";
 import { ParseError, parseDocument } from "@/lib/parsers";
 
@@ -54,15 +54,22 @@ export async function POST(req: Request) {
 
     let key: string;
     try {
-      key = await saveFile(buf, kind);
+      key = await saveFile(buf, kind, { contentType: MIME[kind] });
     } catch (e) {
       console.error("document storage failed", e);
-      throw new HttpError(503, "File storage is unavailable. Check the R2 settings and try again.");
+      throw new HttpError(503, "File storage is unavailable. Check your database or R2 settings and try again.");
     }
-    const doc = await db.document.create({
-      data: { filename, path: key, mime: MIME[kind], status: "PARSING", uploadedBy: admin.userId },
-      select: { id: true },
-    });
+
+    let doc: { id: string };
+    try {
+      doc = await db.document.create({
+        data: { filename, path: key, mime: MIME[kind], status: "PARSING", uploadedBy: admin.userId },
+        select: { id: true },
+      });
+    } catch (e) {
+      await deleteStored(key).catch(() => {});
+      throw e;
+    }
 
     try {
       const { questions, method } = await parseDocument(kind, buf);
