@@ -40,16 +40,24 @@ export default function AnnouncementsPage() {
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<Ann | "new" | null>(null);
 
-  const load = useCallback(async () => {
-    const res = await api<{ items: Ann[] }>("GET", "/api/admin/announcements");
+  const applyItems = useCallback((res: Awaited<ReturnType<typeof api<{ items: Ann[] }>>>) => {
     setLoading(false);
     if (!res.ok) return setError(errorMessage(res));
     setError("");
     setItems(res.data.items);
   }, []);
+  const load = useCallback(async () => {
+    applyItems(await api<{ items: Ann[] }>("GET", "/api/admin/announcements"));
+  }, [applyItems]);
   useEffect(() => {
-    load();
-  }, [load]);
+    let active = true;
+    api<{ items: Ann[] }>("GET", "/api/admin/announcements").then((res) => {
+      if (active) applyItems(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [applyItems]);
 
   async function toggle(a: Ann) {
     const res = await api("PATCH", `/api/admin/announcements/${a.id}`, { isActive: !a.isActive });

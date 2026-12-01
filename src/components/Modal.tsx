@@ -24,7 +24,9 @@ export function Modal({
   const panel = useRef<HTMLDivElement>(null);
   // Keep the latest onClose without re-running the focus/keyboard effect on every parent render.
   const closeRef = useRef(onClose);
-  closeRef.current = onClose;
+  useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;

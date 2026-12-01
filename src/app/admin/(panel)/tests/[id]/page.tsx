@@ -44,17 +44,31 @@ export default function TestDetailPage() {
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
 
+  const applyTest = useCallback(
+    (t: Awaited<ReturnType<typeof api<TestDetail>>>, qs: Awaited<ReturnType<typeof api<{ items: Question[] }>>>) => {
+      setLoading(false);
+      if (!t.ok) return setError(t.status === 404 ? "This test no longer exists." : errorMessage(t));
+      setError("");
+      setTest(t.data);
+      if (qs.ok) setQuestions(qs.data.items);
+    },
+    [],
+  );
   const load = useCallback(async () => {
     const [t, qs] = await Promise.all([api<TestDetail>("GET", `/api/admin/tests/${id}`), api<{ items: Question[] }>("GET", `/api/admin/tests/${id}/questions`)]);
-    setLoading(false);
-    if (!t.ok) return setError(t.status === 404 ? "This test no longer exists." : errorMessage(t));
-    setError("");
-    setTest(t.data);
-    if (qs.ok) setQuestions(qs.data.items);
-  }, [id]);
+    applyTest(t, qs);
+  }, [id, applyTest]);
   useEffect(() => {
-    load();
-  }, [load]);
+    let active = true;
+    Promise.all([api<TestDetail>("GET", `/api/admin/tests/${id}`), api<{ items: Question[] }>("GET", `/api/admin/tests/${id}/questions`)]).then(
+      ([t, qs]) => {
+        if (active) applyTest(t, qs);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [id, applyTest]);
 
   if (loading) {
     return (

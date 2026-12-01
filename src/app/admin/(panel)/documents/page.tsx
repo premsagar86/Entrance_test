@@ -37,14 +37,22 @@ export default function DocumentsPage() {
   const [error, setError] = useState("");
   const [result, setResult] = useState<UploadResult | null>(null);
 
-  const load = useCallback(async () => {
-    const res = await api<{ items: Doc[] }>("GET", "/api/admin/documents");
+  const applyDocs = useCallback((res: Awaited<ReturnType<typeof api<{ items: Doc[] }>>>) => {
     setLoading(false);
     if (res.ok) setDocs(res.data.items);
   }, []);
+  const load = useCallback(async () => {
+    applyDocs(await api<{ items: Doc[] }>("GET", "/api/admin/documents"));
+  }, [applyDocs]);
   useEffect(() => {
-    load();
-  }, [load]);
+    let active = true;
+    api<{ items: Doc[] }>("GET", "/api/admin/documents").then((res) => {
+      if (active) applyDocs(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [applyDocs]);
 
   async function handle(file: File | undefined) {
     setError("");

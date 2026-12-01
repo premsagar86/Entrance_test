@@ -46,19 +46,28 @@ export default function StudentsPage() {
   const [showForm, setShowForm] = useState(false);
   const toast = useToast();
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    const res = await api<{ items: Student[]; total: number }>("GET", `/api/admin/students?page=${page}&q=${encodeURIComponent(query)}`);
+  const applyStudents = useCallback((res: Awaited<ReturnType<typeof api<{ items: Student[]; total: number }>>>) => {
     setLoading(false);
     if (!res.ok) return setError(errorMessage(res));
     setError("");
     setItems(res.data.items);
     setTotal(res.data.total);
-  }, [page, query]);
+  }, []);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    applyStudents(await api<{ items: Student[]; total: number }>("GET", `/api/admin/students?page=${page}&q=${encodeURIComponent(query)}`));
+  }, [page, query, applyStudents]);
 
   useEffect(() => {
-    load();
-  }, [load]);
+    let active = true;
+    api<{ items: Student[]; total: number }>("GET", `/api/admin/students?page=${page}&q=${encodeURIComponent(query)}`).then((res) => {
+      if (active) applyStudents(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [page, query, applyStudents]);
 
   // Debounce search.
   useEffect(() => {

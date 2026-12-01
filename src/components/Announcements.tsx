@@ -48,9 +48,9 @@ export function Announcements() {
   const [hidden, setHidden] = useState<string[]>([]);
 
   useEffect(() => {
-    setHidden(readLocal());
     api<{ scope: "user" | "public"; items: Item[] }>("GET", "/api/announcements").then((res) => {
       if (res.ok) {
+        setHidden(readLocal());
         setScope(res.data.scope);
         setItems(res.data.items);
       }

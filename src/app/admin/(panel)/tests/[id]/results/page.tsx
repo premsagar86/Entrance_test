@@ -71,21 +71,29 @@ export default function ResultsPage() {
   const [releasing, setReleasing] = useState(false);
   const toast = useToast();
 
+  const applyResults = useCallback((res: Awaited<ReturnType<typeof api<Data>>>) => {
+    setLoading(false);
+    setRefreshing(false);
+    if (!res.ok) return setError(res.status === 404 ? "This test no longer exists." : errorMessage(res));
+    setError("");
+    setData(res.data);
+  }, []);
   const load = useCallback(
     async (manual = false) => {
       if (manual) setRefreshing(true);
-      const res = await api<Data>("GET", `/api/admin/tests/${id}/results`);
-      setLoading(false);
-      setRefreshing(false);
-      if (!res.ok) return setError(res.status === 404 ? "This test no longer exists." : errorMessage(res));
-      setError("");
-      setData(res.data);
+      applyResults(await api<Data>("GET", `/api/admin/tests/${id}/results`));
     },
-    [id],
+    [id, applyResults],
   );
   useEffect(() => {
-    load();
-  }, [load]);
+    let active = true;
+    api<Data>("GET", `/api/admin/tests/${id}/results`).then((res) => {
+      if (active) applyResults(res);
+    });
+    return () => {
+      active = false;
+    };
+  }, [id, applyResults]);
 
   const batches = useMemo(() => Array.from(new Set([...(data?.rows ?? []), ...(data?.notStarted ?? [])].map((r) => r.batch).filter(Boolean) as string[])).sort(), [data]);
 

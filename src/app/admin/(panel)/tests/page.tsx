@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, BookOpen, CalendarClock, Clock, ListChecks, Plus, Users } from "lucide-react";
@@ -29,15 +29,18 @@ export default function TestsPage() {
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
 
-  const load = useCallback(async () => {
-    const res = await api<{ items: TestRow[] }>("GET", "/api/admin/tests");
-    setLoading(false);
-    if (!res.ok) return setError(errorMessage(res));
-    setTests(res.data.items);
-  }, []);
   useEffect(() => {
-    load();
-  }, [load]);
+    let active = true;
+    api<{ items: TestRow[] }>("GET", "/api/admin/tests").then((res) => {
+      if (!active) return;
+      setLoading(false);
+      if (!res.ok) return setError(errorMessage(res));
+      setTests(res.data.items);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   return (
     <>

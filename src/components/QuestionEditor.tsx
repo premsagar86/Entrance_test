@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { CheckCircle2, Plus, Trash2 } from "lucide-react";
 import { api, errorMessage } from "@/lib/client-api";
 import { Badge, Button, ConfirmButton, FieldError, Textarea } from "@/components/admin";
@@ -26,7 +26,11 @@ export function QuestionCard({ q, index, editable, onChanged }: { q: Question; i
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [key, setKey] = useState<number | null>(q.correctOption);
-  useEffect(() => setKey(q.correctOption), [q.correctOption]);
+  const [prevCorrect, setPrevCorrect] = useState<number | null>(q.correctOption);
+  if (prevCorrect !== q.correctOption) {
+    setPrevCorrect(q.correctOption);
+    setKey(q.correctOption);
+  }
   const noKey = key === null || key >= q.options.length;
   const low = (q.confidence ?? 1) < 0.6;
   const brokenOptions = q.options.some((o) => !o.trim());
