@@ -7,10 +7,10 @@ import { parseParam } from "@/lib/http";
 export const dynamic = "force-dynamic";
 
 /** One student's attempt with every question, their pick and the correct option. */
-export async function GET(_req: Request, { params }: { params: { id: string } }) {
+export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     await requireAdmin();
-    const id = parseParam(z.string().min(1).max(40), params.id);
+    const id = parseParam(z.string().min(1).max(40), (await params).id);
     const attempt = await db.attempt.findUnique({
       where: { id },
       include: {

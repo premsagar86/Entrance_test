@@ -17,10 +17,10 @@ const patchSchema = z.strictObject({
   showAnswers: z.boolean().optional(),
 });
 
-export async function GET(_req: Request, { params }: { params: { id: string } }) {
+export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     await requireAdmin();
-    const id = parseParam(idSchema, params.id);
+    const id = parseParam(idSchema, (await params).id);
     const test = await db.test.findUnique({
       where: { id },
       include: { _count: { select: { questions: true, assignments: true, attempts: true } } },
@@ -32,10 +32,10 @@ export async function GET(_req: Request, { params }: { params: { id: string } })
   }
 }
 
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const admin = await requireAdmin();
-    const id = parseParam(idSchema, params.id);
+    const id = parseParam(idSchema, (await params).id);
     const b = await parseJson(req, patchSchema);
     const existing = await db.test.findUnique({ where: { id }, select: { status: true } });
     if (!existing) return NextResponse.json({ error: "Not found" }, { status: 404 });

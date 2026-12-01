@@ -25,10 +25,10 @@ async function loadDraft(id: string) {
   return { q } as const;
 }
 
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const admin = await requireAdmin();
-    const id = parseParam(idSchema, params.id);
+    const id = parseParam(idSchema, (await params).id);
     const b = await parseJson(req, patchSchema);
     const r = await loadDraft(id);
     if ("error" in r) return r.error;
@@ -45,11 +45,11 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   }
 }
 
-export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     assertSameOrigin(req);
     const admin = await requireAdmin();
-    const id = parseParam(idSchema, params.id);
+    const id = parseParam(idSchema, (await params).id);
     const r = await loadDraft(id);
     if ("error" in r) return r.error;
     await db.question.delete({ where: { id } });

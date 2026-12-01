@@ -10,10 +10,10 @@ import { MAX_EVENTS_PER_ATTEMPT, eventSchema } from "@/lib/attempt-events";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { userId: studentId } = await requireStudent();
-    const attemptId = parseParam(z.string().min(1).max(40), params.id);
+    const attemptId = parseParam(z.string().min(1).max(40), (await params).id);
     const body = await parseJson(req, eventSchema, 1024);
 
     if (!memHit(`events:${studentId}`, 60, 60_000)) throw new HttpError(429, "Too many events");

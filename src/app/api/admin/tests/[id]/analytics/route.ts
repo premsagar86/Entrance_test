@@ -8,10 +8,10 @@ import { summarizeEvents } from "@/lib/attempt-events";
 
 export const dynamic = "force-dynamic";
 
-export async function GET(_req: Request, { params }: { params: { id: string } }) {
+export async function GET(_req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     await requireAdmin();
-    const id = parseParam(z.string().min(1).max(40), params.id);
+    const id = parseParam(z.string().min(1).max(40), (await params).id);
     const data = await loadTestResults(id);
     if (!data) return NextResponse.json({ error: "Not found" }, { status: 404 });
 

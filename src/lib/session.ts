@@ -41,7 +41,7 @@ export async function createSession(userType: UserType, userId: string) {
   await db.session.create({
     data: { idHash: sha256(token), userType, userId, expiresAt, absoluteExpiresAt },
   });
-  cookies().set(COOKIE_NAMES[userType], token, cookieOptions(absoluteExpiresAt));
+  (await cookies()).set(COOKIE_NAMES[userType], token, cookieOptions(absoluteExpiresAt));
 }
 
 export interface SessionInfo {
@@ -66,7 +66,7 @@ function cacheSession(idHash: string, info: SessionInfo, expiresAt: number, abso
 
 /** Validates the cookie against the DB and slides the idle window. */
 export async function getSession(userType: UserType): Promise<SessionInfo | null> {
-  const token = cookies().get(COOKIE_NAMES[userType])?.value;
+  const token = (await cookies()).get(COOKIE_NAMES[userType])?.value;
   if (!token) return null;
   const idHash = sha256(token);
   if (userType === "STUDENT") {
@@ -99,7 +99,7 @@ export async function getSession(userType: UserType): Promise<SessionInfo | null
 }
 
 export async function destroySession(userType: UserType) {
-  const token = cookies().get(COOKIE_NAMES[userType])?.value;
+  const token = (await cookies()).get(COOKIE_NAMES[userType])?.value;
   if (token) {
     sessionCache.delete(sha256(token));
     await db.session.updateMany({
@@ -107,5 +107,5 @@ export async function destroySession(userType: UserType) {
       data: { revokedAt: new Date() },
     });
   }
-  cookies().delete(COOKIE_NAMES[userType]);
+  (await cookies()).delete(COOKIE_NAMES[userType]);
 }

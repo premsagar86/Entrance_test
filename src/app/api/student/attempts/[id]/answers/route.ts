@@ -18,10 +18,10 @@ const schema = z.strictObject({
     .max(500),
 });
 
-export async function PUT(req: Request, { params }: { params: { id: string } }) {
+export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { userId: studentId } = await requireStudent();
-    const attemptId = parseParam(z.string().min(1).max(40), params.id);
+    const attemptId = parseParam(z.string().min(1).max(40), (await params).id);
     const body = await parseJson(req, schema, 128 * 1024);
 
     if (!memHit(`autosave:${studentId}`, 120, 60_000)) throw new HttpError(429, "Saving too quickly");

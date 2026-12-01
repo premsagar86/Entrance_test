@@ -11,11 +11,11 @@ import { getStartQuestions } from "@/lib/question-cache";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     assertSameOrigin(req);
     const { userId: studentId } = await requireStudent();
-    const testId = parseParam(z.string().min(1).max(40), params.id);
+    const testId = parseParam(z.string().min(1).max(40), (await params).id);
 
     const lim = await hit(`stu:start:${studentId}`, { limit: 30, windowMs: 60_000 });
     if (!lim.allowed) throw new HttpError(429, "Too many requests. Please wait a moment.");

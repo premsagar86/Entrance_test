@@ -14,10 +14,10 @@ const schema = z.union([
   z.strictObject({ all: z.literal(true) }),
 ]);
 
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const admin = await requireAdmin();
-    const testId = parseParam(z.string().min(1).max(40), params.id);
+    const testId = parseParam(z.string().min(1).max(40), (await params).id);
     const b = await parseJson(req, schema, 256 * 1024);
     if (!(await db.test.findUnique({ where: { id: testId }, select: { id: true } }))) {
       return NextResponse.json({ error: "Not found" }, { status: 404 });

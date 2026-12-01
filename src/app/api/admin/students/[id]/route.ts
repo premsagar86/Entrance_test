@@ -17,10 +17,10 @@ const patchSchema = z.strictObject({
   dob: z.string().max(10).optional(),
 });
 
-export async function PATCH(req: Request, { params }: { params: { id: string } }) {
+export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const admin = await requireAdmin();
-    const id = parseParam(idSchema, params.id);
+    const id = parseParam(idSchema, (await params).id);
     const body = await parseJson(req, patchSchema);
     const { dob, ...rest } = body;
     const data: Record<string, unknown> = { ...rest };
@@ -39,10 +39,10 @@ export async function PATCH(req: Request, { params }: { params: { id: string } }
   }
 }
 
-export async function DELETE(req: Request, { params }: { params: { id: string } }) {
+export async function DELETE(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const admin = await requireAdmin();
-    const id = parseParam(idSchema, params.id);
+    const id = parseParam(idSchema, (await params).id);
     const { assertSameOrigin } = await import("@/lib/auth");
     assertSameOrigin(req);
     await db.session.updateMany({ where: { userType: "STUDENT", userId: id }, data: { revokedAt: new Date() } });

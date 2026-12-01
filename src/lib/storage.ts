@@ -12,7 +12,7 @@ import { MAX_UPLOAD_BYTES } from "./upload/validate";
  *   under key `db:<hex>.<ext>`, which works on both serverless hosts (Vercel) and multi-replica servers.
  * - Bare `<hex>.<ext>` keys are supported as legacy keys (R2 if configured, else local STORAGE_DIR).
  */
-const localRoot = () => path.resolve(process.env.STORAGE_DIR ?? "./storage");
+const localRoot = () => path.resolve(/*turbopackIgnore: true*/ process.env.STORAGE_DIR ?? "./storage");
 
 let cachedR2: { sig: string; s3: S3Client; bucket: string } | null = null;
 function r2(): { s3: S3Client; bucket: string } | null {
@@ -101,7 +101,7 @@ export async function saveFile(buf: Buffer, extension: string, opts?: { contentT
   if (process.env.STORAGE_BACKEND === "local") {
     if (process.env.VERCEL) throw new Error("Local file storage is not available on Vercel");
     await mkdir(localRoot(), { recursive: true });
-    await writeFile(path.join(localRoot(), rawKey), buf, { flag: "wx" });
+    await writeFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ localRoot(), rawKey), buf, { flag: "wx" });
     return `local:${rawKey}`;
   }
 
@@ -126,9 +126,11 @@ export async function readStored(key: string): Promise<Buffer> {
     case "r2":
       return readFromR2(parsed.rawKey);
     case "local":
-      return readFile(path.join(localRoot(), parsed.rawKey));
+      return readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ localRoot(), parsed.rawKey));
     case "legacy":
-      return r2() ? readFromR2(parsed.rawKey) : readFile(path.join(localRoot(), parsed.rawKey));
+      return r2()
+        ? readFromR2(parsed.rawKey)
+        : readFile(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ localRoot(), parsed.rawKey));
   }
 }
 
@@ -145,18 +147,22 @@ export async function deleteStored(key: string): Promise<void> {
       return;
     }
     case "local":
-      await unlink(path.join(localRoot(), parsed.rawKey)).catch((e: NodeJS.ErrnoException) => {
-        if (e.code !== "ENOENT") throw e;
-      });
+      await unlink(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ localRoot(), parsed.rawKey)).catch(
+        (e: NodeJS.ErrnoException) => {
+          if (e.code !== "ENOENT") throw e;
+        },
+      );
       return;
     case "legacy": {
       const remote = r2();
       if (remote) {
         await remote.s3.send(new DeleteObjectCommand({ Bucket: remote.bucket, Key: parsed.rawKey }));
       } else {
-        await unlink(path.join(localRoot(), parsed.rawKey)).catch((e: NodeJS.ErrnoException) => {
-          if (e.code !== "ENOENT") throw e;
-        });
+        await unlink(/*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ localRoot(), parsed.rawKey)).catch(
+          (e: NodeJS.ErrnoException) => {
+            if (e.code !== "ENOENT") throw e;
+          },
+        );
       }
     }
   }

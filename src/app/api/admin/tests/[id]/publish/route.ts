@@ -7,11 +7,11 @@ import { audit } from "@/lib/audit";
 
 export const dynamic = "force-dynamic";
 
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     assertSameOrigin(req);
     const admin = await requireAdmin();
-    const id = parseParam(z.string().min(1).max(40), params.id);
+    const id = parseParam(z.string().min(1).max(40), (await params).id);
     const test = await db.test.findUnique({ where: { id }, include: { questions: true } });
     if (!test) return NextResponse.json({ error: "Not found" }, { status: 404 });
     if (test.status !== "DRAFT") return NextResponse.json({ error: "Already published" }, { status: 409 });

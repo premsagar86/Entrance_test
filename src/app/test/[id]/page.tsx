@@ -4,7 +4,8 @@ import { TestRunner } from "@/components/TestRunner";
 
 export const dynamic = "force-dynamic";
 
-export default async function TestPage({ params }: { params: { id: string } }) {
+export default async function TestPage({ params }: { params: Promise<{ id: string }> }) {
   if (!(await getSession("STUDENT"))) redirect("/login");
-  return <TestRunner testId={params.id} />;
+  const { id } = await params;
+  return <TestRunner testId={id} />;
 }

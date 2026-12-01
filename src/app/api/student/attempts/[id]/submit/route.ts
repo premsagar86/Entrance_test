@@ -9,11 +9,11 @@ import { audit } from "@/lib/audit";
 export const dynamic = "force-dynamic";
 
 /** Idempotent: submitting twice, or after expiry, returns the stored result. */
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     assertSameOrigin(req);
     const { userId: studentId } = await requireStudent();
-    const attemptId = parseParam(z.string().min(1).max(40), params.id);
+    const attemptId = parseParam(z.string().min(1).max(40), (await params).id);
     const attempt = await loadOwnedAttempt(attemptId, studentId);
 
     const late = Date.now() > attempt.expiresAt.getTime() + GRACE_MS;

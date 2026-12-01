@@ -8,11 +8,11 @@ import { audit } from "@/lib/audit";
 export const dynamic = "force-dynamic";
 
 /** Releases held results to students. */
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     assertSameOrigin(req);
     const admin = await requireAdmin();
-    const id = parseParam(z.string().min(1).max(40), params.id);
+    const id = parseParam(z.string().min(1).max(40), (await params).id);
     const t = await db.test.findUnique({ where: { id }, select: { status: true } });
     if (!t) return NextResponse.json({ error: "Not found" }, { status: 404 });
     if (t.status === "DRAFT") return NextResponse.json({ error: "Publish the test first" }, { status: 409 });

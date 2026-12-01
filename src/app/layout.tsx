@@ -14,9 +14,9 @@ export const metadata: Metadata = {
   description: "Online aptitude tests for students",
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   // Reading request headers makes pages dynamic so Next applies the per-request CSP nonce.
-  headers();
+  await headers();
   return (
     <html lang="en">
       <body className={`${geistSans.variable} antialiased bg-slate-50 text-slate-900 min-h-screen`}>{children}</body>

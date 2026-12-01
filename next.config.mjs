@@ -2,10 +2,8 @@
 const nextConfig = {
   output: "standalone",
   poweredByHeader: false,
-  experimental: {
-    // Native/ESM-heavy parsers must not be bundled by webpack.
-    serverComponentsExternalPackages: ["pdfjs-dist", "mammoth", "exceljs"],
-  },
+  // Native/ESM-heavy parsers must not be bundled.
+  serverExternalPackages: ["pdfjs-dist", "mammoth", "exceljs"],
   async headers() {
     return [
       {

@@ -28,10 +28,10 @@ async function loadDraft(testId: string) {
 }
 
 /** Applies a parsed answer key. Question number N means the Nth question in the order the admin sees. */
-export async function PUT(req: Request, { params }: { params: { id: string } }) {
+export async function PUT(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const admin = await requireAdmin();
-    const testId = parseParam(idSchema, params.id);
+    const testId = parseParam(idSchema, (await params).id);
     const { entries } = await parseJson(req, applySchema);
     const test = await loadDraft(testId);
 
@@ -52,11 +52,11 @@ export async function PUT(req: Request, { params }: { params: { id: string } }) 
 }
 
 /** Reads the text out of an uploaded answer-key document so the admin can review it before applying. */
-export async function POST(req: Request, { params }: { params: { id: string } }) {
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     assertSameOrigin(req);
     const admin = await requireAdmin();
-    const testId = parseParam(idSchema, params.id);
+    const testId = parseParam(idSchema, (await params).id);
     await loadDraft(testId);
 
     const limit = await hit(`doc:key:${admin.userId}`, { limit: 30, windowMs: 60 * 60_000 });
