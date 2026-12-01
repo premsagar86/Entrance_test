@@ -19,6 +19,7 @@ interface Student {
 interface ImportResult {
   created: number;
   skippedExisting: number;
+  rejected?: number;
   errors: { row: number; error: string }[];
 }
 
@@ -290,7 +291,7 @@ function ImportPanel({ onDone }: { onDone: () => void }) {
   }
 
   return (
-    <Panel index={1} icon={Upload} title="Import from CSV" description="Columns: email, name, dob (YYYY-MM-DD), rollNo, batch. Up to 2000 rows. Existing emails are skipped.">
+    <Panel index={1} icon={Upload} title="Import from CSV" description="Columns: email, name, dob (YYYY-MM-DD or DD-MM-YYYY), rollNo/roll_number, batch. DOB can be blank if rollNo is provided. Up to 2000 rows.">
       <div className="flex flex-wrap gap-2">
         <input ref={input} type="file" accept=".csv,text/csv" className="hidden" onChange={onFile} />
         <Button busy={busy} onClick={() => input.current?.click()}>
@@ -302,20 +303,26 @@ function ImportPanel({ onDone }: { onDone: () => void }) {
       </div>
       <div className="mt-4 space-y-3">
         <ErrorText message={error} />
-        {result && (
-          <div className="slide-down space-y-3">
-            <InfoText message={`${result.created} added, ${result.skippedExisting} already existed${result.errors.length ? `, ${result.errors.length} rows rejected` : ""}.`} />
-            {result.errors.length > 0 && (
-              <ul className="max-h-40 overflow-y-auto rounded-lg bg-slate-100 p-3 text-xs text-slate-600">
-                {result.errors.map((er) => (
-                  <li key={er.row}>
-                    Row {er.row}: {er.error}
-                  </li>
-                ))}
-              </ul>
-            )}
-          </div>
-        )}
+        {result && (() => {
+          const rejected = result.rejected ?? result.errors.length;
+          return (
+            <div className="slide-down space-y-3">
+              <InfoText message={`${result.created} added, ${result.skippedExisting} already existed${rejected ? `, ${rejected} rows rejected` : ""}.`} />
+              {result.errors.length > 0 && (
+                <ul className="max-h-40 overflow-y-auto rounded-lg bg-slate-100 p-3 text-xs text-slate-600">
+                  {rejected > result.errors.length && (
+                    <li className="mb-1 font-medium text-slate-700">Showing first {result.errors.length} of {rejected} rejected rows:</li>
+                  )}
+                  {result.errors.map((er) => (
+                    <li key={er.row}>
+                      Row {er.row}: {er.error}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          );
+        })()}
       </div>
     </Panel>
   );

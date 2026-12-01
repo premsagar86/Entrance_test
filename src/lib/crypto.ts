@@ -28,6 +28,22 @@ export function normalizeDob(input: string): string | null {
   return m[0];
 }
 
+/**
+ * Normalises CSV import DOB values accepting YYYY-MM-DD, YYYY/MM/DD, DD-MM-YYYY, or DD/MM/YYYY.
+ * Returns canonical YYYY-MM-DD or null if invalid.
+ */
+export function parseImportDob(input: string): string | null {
+  const s = input.trim();
+  if (!s) return null;
+  const iso = /^(\d{4})[-/](\d{2})[-/](\d{2})$/.exec(s);
+  if (iso) return normalizeDob(`${iso[1]}-${iso[2]}-${iso[3]}`);
+  const dmy = /^(\d{2})[-/](\d{2})[-/](\d{4})$/.exec(s);
+  if (dmy) return normalizeDob(`${dmy[3]}-${dmy[2]}-${dmy[1]}`);
+  return null;
+}
+
+export const MISSING_DOB_HASH = "none";
+
 export function hashDob(dob: string, pepper: string): string {
   return hmac(`dob:${dob}`, pepper);
 }

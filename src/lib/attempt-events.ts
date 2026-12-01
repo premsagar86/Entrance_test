@@ -4,6 +4,10 @@ export const EVENT_TYPES = ["TAB_HIDDEN", "TAB_VISIBLE", "WINDOW_BLUR", "FULLSCR
 export type EventType = (typeof EVENT_TYPES)[number];
 
 export const eventSchema = z.strictObject({ type: z.enum(EVENT_TYPES) });
+export const eventBatchSchema = z.union([
+  eventSchema,
+  z.strictObject({ events: z.array(eventSchema).min(1).max(50) }),
+]);
 
 /** Max events stored per attempt, so a misbehaving client cannot fill the table. */
 export const MAX_EVENTS_PER_ATTEMPT = 200;

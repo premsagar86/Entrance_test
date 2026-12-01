@@ -10,6 +10,7 @@ export interface RateLimitOptions {
 export interface RateLimitResult {
   allowed: boolean;
   retryAfterSec: number;
+  count?: number;
 }
 
 /**
@@ -40,9 +41,9 @@ export async function hit(key: string, opts: RateLimitOptions): Promise<RateLimi
     RETURNING count, locked_until`;
   const row = rows[0];
   if (row.locked_until && row.locked_until.getTime() > Date.now()) {
-    return { allowed: false, retryAfterSec: Math.ceil((row.locked_until.getTime() - Date.now()) / 1000) };
+    return { allowed: false, retryAfterSec: Math.ceil((row.locked_until.getTime() - Date.now()) / 1000), count: row.count };
   }
-  return { allowed: true, retryAfterSec: 0 };
+  return { allowed: true, retryAfterSec: 0, count: row.count };
 }
 
 export async function reset(key: string) {

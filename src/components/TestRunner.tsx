@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertTriangle, Bookmark, CheckCircle2, Check, ChevronLeft, ChevronRight, Clock, CloudOff, Loader2, Send } from "lucide-react";
 import { api, errorMessage, type ApiResult } from "@/lib/client-api";
+import type { EventType } from "@/lib/attempt-events";
+import { clearPendingAnswers, mergeRecoveredAnswers, readPendingAnswers, writePendingAnswers } from "@/lib/pending-answers";
 import { Button, Spinner } from "@/components/admin";
 import { Modal } from "@/components/Modal";
 import { ErrorText, Logo } from "@/components/ui";
@@ -38,7 +40,10 @@ type Phase = "loading" | "intro" | "blocked" | "starting" | "running" | "submitt
 type SaveState = "saved" | "saving" | "unsaved" | "offline" | "signedout";
 
 const LETTERS = "ABCDEF";
-const AUTOSAVE_MS = 10_000;
+const AUTOSAVE_MS = 20_000;
+const AUTOSAVE_DEBOUNCE_MS = 4_000;
+const EVENTS_FLUSH_MS = 25_000;
+const AUTO_SUBMIT_JITTER_MS = 3_500;
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 /** Backoff with jitter so 1000 clients do not retry in lockstep. */
@@ -83,6 +88,7 @@ export function TestRunner({ testId }: { testId: string }) {
 
   const offset = useRef(0); // serverNow - clientNow, so the timer follows the server clock
   const pending = useRef(new Map<string, number | null>());
+  const pendingEvents = useRef<EventType[]>([]);
   const flushing = useRef(false);
   const autoSubmitted = useRef(false);
   const attemptRef = useRef("");
@@ -128,8 +134,16 @@ export function TestRunner({ testId }: { testId: string }) {
     const d = res.data;
     offset.current = d.serverNow - Date.now();
     attemptRef.current = d.attemptId;
+    const { merged, recovered } = mergeRecoveredAnswers(
+      d.answers ?? {},
+      readPendingAnswers(d.attemptId),
+      d.questions.map((x) => x.id),
+    );
+    pending.current = recovered;
+    writePendingAnswers(d.attemptId, recovered);
     setQuestions(d.questions);
-    setAnswers(d.answers ?? {});
+    setAnswers(merged);
+    setSave(recovered.size > 0 ? "unsaved" : "saved");
     setExpiresAt(new Date(d.expiresAt).getTime());
     setPhase("running");
   }
@@ -157,10 +171,12 @@ export function TestRunner({ testId }: { testId: string }) {
       batch.forEach((v, k) => {
         if (pending.current.get(k) === v) pending.current.delete(k);
       });
+      writePendingAnswers(attemptRef.current, pending.current);
       setSave(pending.current.size ? "unsaved" : "saved");
       return true;
     }
     if (res.status === 409) {
+      clearPendingAnswers(attemptRef.current);
       router.replace(`/result/${attemptRef.current}`); // time is up or already submitted
       return false;
     }
@@ -172,6 +188,7 @@ export function TestRunner({ testId }: { testId: string }) {
 
   useEffect(() => {
     if (phase !== "running") return;
+    if (pending.current.size > 0) void flush(true);
     const t = setInterval(() => void flush(), AUTOSAVE_MS);
     // Save immediately when the tab is hidden or closed, and when the connection returns.
     const now = () => void flush(true, true);
@@ -181,16 +198,24 @@ export function TestRunner({ testId }: { testId: string }) {
     window.addEventListener("online", now);
     return () => {
       clearInterval(t);
+      window.clearTimeout(saveTimer.current);
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("pagehide", now);
       window.removeEventListener("online", now);
     };
   }, [phase, flush]);
 
+  const flushEvents = useCallback(async (keepalive = false) => {
+    if (!attemptRef.current || pendingEvents.current.length === 0) return;
+    const batch = pendingEvents.current.splice(0, 50);
+    await api("POST", `/api/student/attempts/${attemptRef.current}/events`, { events: batch.map((type) => ({ type })) }, { keepalive });
+  }, []);
+
   // ---- submit ----
   const submit = useCallback(async () => {
     if (submitting.current) return; // a click and the auto-submit must not overlap
     submitting.current = true;
+    window.clearTimeout(saveTimer.current);
     setSubmitError("");
     setPhase("submitting");
     const auto = autoSubmitted.current;
@@ -205,11 +230,17 @@ export function TestRunner({ testId }: { testId: string }) {
       submitting.current = false;
       return;
     }
+    void flushEvents(true);
+    // Spread auto-submit bursts when everyone's timer hits zero at the same second.
+    if (auto) await sleep(Math.random() * AUTO_SUBMIT_JITTER_MS);
     // When time is up we keep retrying until the server confirms; a manual submit gives up after a few tries.
     for (let i = 0; ; i++) {
       const res = await api("POST", `/api/student/attempts/${attemptRef.current}/submit`);
       // 409 = already finished by the server; either way the result page is the right place to go.
-      if (res.ok || res.status === 409) return void router.replace(`/result/${attemptRef.current}`);
+      if (res.ok || res.status === 409) {
+        clearPendingAnswers(attemptRef.current);
+        return void router.replace(`/result/${attemptRef.current}`);
+      }
       if (!auto && i >= 3) {
         setSubmitError(errorMessage(res, "Could not submit."));
         setPhase("running");
@@ -219,7 +250,7 @@ export function TestRunner({ testId }: { testId: string }) {
       setSubmitError(res.status === 401 ? "Your session expired. Sign in again in a new tab; your answers are safe and this will keep retrying." : "Submitting... retrying. Do not close this page.");
       await sleep(backoff(i, 8000));
     }
-  }, [flush, router]);
+  }, [flush, flushEvents, router]);
 
   // ---- timer ----
   useEffect(() => {
@@ -248,32 +279,38 @@ export function TestRunner({ testId }: { testId: string }) {
     return () => window.removeEventListener("beforeunload", h);
   }, [phase]);
 
-  // ---- integrity log: tab switches / window blur (best effort, never blocks the test) ----
+  // ---- integrity log: tab switches / window blur (batched, best effort, never blocks the test) ----
   useEffect(() => {
     if (phase !== "running") return;
-    const send = (type: "TAB_HIDDEN" | "TAB_VISIBLE" | "WINDOW_BLUR") => {
-      if (!attemptRef.current) return;
-      void api("POST", `/api/student/attempts/${attemptRef.current}/events`, { type });
+    const record = (type: EventType) => {
+      if (!attemptRef.current || pendingEvents.current.length >= 50) return;
+      pendingEvents.current.push(type);
     };
-    const onVis = () => send(document.visibilityState === "hidden" ? "TAB_HIDDEN" : "TAB_VISIBLE");
+    const onVis = () => record(document.visibilityState === "hidden" ? "TAB_HIDDEN" : "TAB_VISIBLE");
     const onBlur = () => {
-      if (document.visibilityState !== "hidden") send("WINDOW_BLUR");
+      if (document.visibilityState !== "hidden") record("WINDOW_BLUR");
     };
+    const onHide = () => void flushEvents(true);
+    const t = setInterval(() => void flushEvents(), EVENTS_FLUSH_MS);
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("blur", onBlur);
+    window.addEventListener("pagehide", onHide);
     return () => {
+      clearInterval(t);
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("blur", onBlur);
+      window.removeEventListener("pagehide", onHide);
     };
-  }, [phase]);
+  }, [phase, flushEvents]);
 
   function choose(qid: string, idx: number | null) {
     setAnswers((a) => ({ ...a, [qid]: idx }));
     pending.current.set(qid, idx);
+    writePendingAnswers(attemptRef.current, pending.current);
     setSave("unsaved");
-    // Save soon after a change, without waiting for the 10 s tick.
+    // Save soon after the student pauses clicking, without sending a DB write per click.
     window.clearTimeout(saveTimer.current);
-    saveTimer.current = window.setTimeout(() => void flush(), 1500);
+    saveTimer.current = window.setTimeout(() => void flush(), AUTOSAVE_DEBOUNCE_MS);
   }
 
   const answered = useMemo(() => questions.filter((q) => answers[q.id] !== null && answers[q.id] !== undefined).length, [questions, answers]);

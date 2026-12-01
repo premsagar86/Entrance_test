@@ -60,12 +60,20 @@ export default async function AdminHome() {
     return { key: dayKey(d), label: fmtDate(d) };
   });
 
-  const [students, tests, published, attempts, finished, recentAttempts, recentStudents, recentTests, live, upcoming] = await Promise.all([
+  const [students, tests, published, attempts, scoreBuckets, recentAttempts, recentStudents, recentTests, live, upcoming] = await Promise.all([
     db.student.count(),
     db.test.count(),
     db.test.count({ where: { status: "PUBLISHED" } }),
     db.attempt.count({ where: { status: { not: "IN_PROGRESS" } } }),
-    db.attempt.findMany({ where: { status: { not: "IN_PROGRESS" }, score: { not: null } }, select: { score: true, test: { select: { totalMarks: true } } } }),
+    db.$queryRaw<{ bucket: number; cnt: number; passed: number }[]>`
+      SELECT
+        LEAST(9, GREATEST(0, FLOOR(LEAST(100, GREATEST(0, (a.score::float / t.total_marks) * 100)) / 10)))::int AS bucket,
+        COUNT(*)::int AS cnt,
+        SUM(CASE WHEN LEAST(100, GREATEST(0, (a.score::float / t.total_marks) * 100)) >= ${PASS_PERCENT} THEN 1 ELSE 0 END)::int AS passed
+      FROM attempts a
+      JOIN tests t ON t.id = a.test_id
+      WHERE a.status <> 'IN_PROGRESS' AND a.score IS NOT NULL AND t.total_marks > 0
+      GROUP BY 1`,
     db.attempt.findMany({ where: { startedAt: { gte: since } }, select: { startedAt: true } }),
     db.student.findMany({ where: { createdAt: { gte: since } }, select: { createdAt: true } }),
     db.test.findMany({ where: { createdAt: { gte: since } }, select: { createdAt: true, status: true } }),
@@ -73,7 +81,7 @@ export default async function AdminHome() {
       where: { status: "PUBLISHED", startAt: { lte: now }, OR: [{ endAt: null }, { endAt: { gt: now } }] },
       orderBy: { startAt: "desc" },
       take: 5,
-      select: { id: true, title: true, endAt: true, _count: { select: { assignments: true } }, attempts: { where: { status: "IN_PROGRESS" }, select: { id: true } } },
+      select: { id: true, title: true, endAt: true, _count: { select: { assignments: true, attempts: { where: { status: "IN_PROGRESS" } } } } },
     }),
     db.test.findMany({
       where: { status: "PUBLISHED", startAt: { gt: now } },
@@ -84,14 +92,16 @@ export default async function AdminHome() {
   ]);
 
   // Pass rate and score distribution across all submitted attempts.
-  const percents = finished
-    .filter((a) => (a.test.totalMarks ?? 0) > 0)
-    .map((a) => Math.max(0, Math.min(100, ((a.score ?? 0) / a.test.totalMarks) * 100)));
-  const passed = percents.filter((p) => p >= PASS_PERCENT).length;
-  const failed = percents.length - passed;
-  const passRate = percents.length ? Math.round((passed / percents.length) * 100) : 0;
   const buckets = Array.from({ length: 10 }, () => 0);
-  for (const p of percents) buckets[Math.min(9, Math.floor(p / 10))]++;
+  let totalScored = 0;
+  let passed = 0;
+  for (const row of scoreBuckets) {
+    if (row.bucket >= 0 && row.bucket <= 9) buckets[row.bucket] = row.cnt;
+    totalScored += row.cnt;
+    passed += row.passed;
+  }
+  const failed = totalScored - passed;
+  const passRate = totalScored ? Math.round((passed / totalScored) * 100) : 0;
   const maxBucket = Math.max(1, ...buckets);
 
   const attemptsPerDay = bucketByDay(recentAttempts.map((a) => a.startedAt), days);
@@ -189,8 +199,8 @@ export default async function AdminHome() {
 
       {/* Distribution + live and upcoming */}
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
-        <Panel index={6} title="Score distribution" description={`Submissions by percentage score (${percents.length} scored)`} className="lg:col-span-2">
-          {percents.length === 0 ? (
+        <Panel index={6} title="Score distribution" description={`Submissions by percentage score (${totalScored} scored)`} className="lg:col-span-2">
+          {totalScored === 0 ? (
             <p className="py-16 text-center text-sm text-slate-500">No submissions yet.</p>
           ) : (
             <>
@@ -227,7 +237,7 @@ export default async function AdminHome() {
                       <Link href={`/admin/tests/${t.id}`} className="block truncate font-medium text-slate-900 hover:text-brand-600">{t.title}</Link>
                       <p className="text-xs text-slate-500">{t.endAt ? `Closes ${fmtDateTime(t.endAt)}` : "No end time"} · {t._count.assignments} assigned</p>
                     </div>
-                    <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">{t.attempts.length} taking</span>
+                    <span className="shrink-0 rounded-full bg-emerald-50 px-2.5 py-0.5 font-mono text-xs font-medium text-emerald-700 ring-1 ring-emerald-200">{t._count.attempts} taking</span>
                   </li>
                 ))}
               </ul>

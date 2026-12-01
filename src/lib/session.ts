@@ -33,14 +33,18 @@ export async function createSession(userType: UserType, userId: string) {
   const expiresAt = new Date(now + policy.idleMs);
   const absoluteExpiresAt = new Date(now + policy.absoluteMs);
 
-  // Rotate: revoke earlier sessions for this user on login.
-  await db.session.updateMany({
-    where: { userType, userId, revokedAt: null },
-    data: { revokedAt: new Date() },
-  });
-  await db.session.create({
-    data: { idHash: sha256(token), userType, userId, expiresAt, absoluteExpiresAt },
-  });
+  const idHash = sha256(token);
+  // Rotate + insert in one round-trip to reduce DB connections during login bursts.
+  await db.$executeRaw`
+    WITH revoked AS (
+      UPDATE sessions SET revoked_at = now()
+      WHERE user_type = ${userType}::"UserType" AND user_id = ${userId} AND revoked_at IS NULL
+    )
+    INSERT INTO sessions (id_hash, user_type, user_id, expires_at, absolute_expires_at)
+    VALUES (${idHash}, ${userType}::"UserType", ${userId}, ${expiresAt}, ${absoluteExpiresAt})`;
+  if (userType === "STUDENT") {
+    cacheSession(idHash, { userType, userId }, expiresAt.getTime(), absoluteExpiresAt.getTime());
+  }
   (await cookies()).set(COOKIE_NAMES[userType], token, cookieOptions(absoluteExpiresAt));
 }
 

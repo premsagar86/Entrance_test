@@ -5,7 +5,8 @@ import { env } from "@/lib/env";
 import { handleError } from "@/lib/auth";
 import { clientIp, parseJson } from "@/lib/http";
 import { hit, reset } from "@/lib/rate-limit";
-import { hashDob, normalizeDob, safeEqual } from "@/lib/crypto";
+import { memHit } from "@/lib/mem-limit";
+import { MISSING_DOB_HASH, hashDob, normalizeDob, safeEqual } from "@/lib/crypto";
 import { createSession } from "@/lib/session";
 import { verifyTurnstile } from "@/lib/turnstile";
 import { audit } from "@/lib/audit";
@@ -29,13 +30,19 @@ export async function POST(req: Request) {
     const body = await parseJson(req, schema);
     const email = body.email.trim().toLowerCase();
 
-    const byIp = await hit(`stu:ip:${ip}`, { limit: IP_LIMIT, windowMs: WINDOW });
-    const byEmail = await hit(`stu:email:${email}`, { limit: 5, windowMs: WINDOW, lockMs: WINDOW });
-    if (!byIp.allowed || !byEmail.allowed) {
-      const wait = Math.max(byIp.retryAfterSec, byEmail.retryAfterSec);
+    // Use in-memory IP check so 1000 students behind one campus NAT IP do not lock a single DB row;
+    // per-email brute-force protection stays in Postgres across all instances.
+    if (!memHit(`stu:ip:${ip}`, IP_LIMIT, WINDOW)) {
       return NextResponse.json(
         { error: "Too many attempts. Try again later." },
-        { status: 429, headers: { "Retry-After": String(wait) } },
+        { status: 429, headers: { "Retry-After": "60" } },
+      );
+    }
+    const byEmail = await hit(`stu:email:${email}`, { limit: 5, windowMs: WINDOW, lockMs: WINDOW });
+    if (!byEmail.allowed) {
+      return NextResponse.json(
+        { error: "Too many attempts. Try again later." },
+        { status: 429, headers: { "Retry-After": String(byEmail.retryAfterSec) } },
       );
     }
 
@@ -51,7 +58,7 @@ export async function POST(req: Request) {
       const dob = normalizeDob(body.dob);
       // Always compute a hash so timing does not reveal whether the email exists.
       const candidate = hashDob(dob ?? "invalid", pepper);
-      ok = !!student && !!dob && safeEqual(candidate, student.dobHash);
+      ok = !!student && !!dob && student.dobHash !== MISSING_DOB_HASH && safeEqual(candidate, student.dobHash);
     } else {
       const stored = student?.rollNo ?? "\u0000none";
       ok = !!student && !!student.rollNo && safeEqual(body.rollNo.trim().toLowerCase(), stored.toLowerCase());
@@ -62,7 +69,7 @@ export async function POST(req: Request) {
       return FAIL();
     }
 
-    await reset(`stu:email:${email}`);
+    if (byEmail.count && byEmail.count > 1) await reset(`stu:email:${email}`);
     await createSession("STUDENT", student.id);
     await audit(`student:${student.id}`, "student.login.ok");
     return NextResponse.json({ ok: true, name: student.name });

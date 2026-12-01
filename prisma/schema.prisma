@@ -67,6 +67,7 @@ model Student {
   assignments TestAssignment[]
   attempts    Attempt[]
 
+  @@index([createdAt])
   @@map("students")
 }
 
@@ -197,6 +198,7 @@ model Attempt {
   @@unique([testId, studentId])
   @@index([studentId])
   @@index([status, expiresAt])
+  @@index([status, submittedAt])
   @@map("attempts")
 }
 

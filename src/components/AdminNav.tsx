@@ -76,6 +76,7 @@ function PortalSidebar({ name: adminName, role, panelLabel, logoutTo, items, chi
           <Link
             key={href}
             href={href}
+            prefetch={false}
             title={label}
             aria-current={active ? "page" : undefined}
             className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${compact ? "justify-center" : ""} ${
