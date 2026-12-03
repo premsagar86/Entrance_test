@@ -2,8 +2,9 @@ import { randomUUID } from "node:crypto";
 import type { AttemptStatus } from "@prisma/client";
 import { db } from "./db";
 import { HttpError } from "./auth";
+import { envInt } from "./env";
 
-export const GRACE_MS = 5_000;
+export const GRACE_MS = envInt("ATTEMPT_GRACE_MS", 5_000, 0);
 
 export interface FinalResult {
   attemptId: string;

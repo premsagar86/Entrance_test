@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
+import { AUTH_COOKIE_NAMES } from "@/lib/env";
 
 const isDev = process.env.NODE_ENV !== "production";
 
@@ -24,10 +25,10 @@ export function middleware(req: NextRequest) {
   const p = req.nextUrl.pathname;
   const needsAdmin = p.startsWith("/admin") && p !== "/admin/login";
   const needsStudent = /^\/(dashboard|test|result|results|profile|announcements|help)(\/|$)/.test(p);
-  if (needsAdmin && !req.cookies.has("at_admin")) {
+  if (needsAdmin && !req.cookies.has(AUTH_COOKIE_NAMES.ADMIN)) {
     return NextResponse.redirect(new URL("/admin/login", req.url));
   }
-  if (needsStudent && !req.cookies.has("at_student")) {
+  if (needsStudent && !req.cookies.has(AUTH_COOKIE_NAMES.STUDENT)) {
     return NextResponse.redirect(new URL("/login", req.url));
   }
 

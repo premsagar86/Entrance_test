@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { envInt } from "@/lib/env";
 
 export const EVENT_TYPES = ["TAB_HIDDEN", "TAB_VISIBLE", "WINDOW_BLUR", "FULLSCREEN_EXIT"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
@@ -10,7 +11,7 @@ export const eventBatchSchema = z.union([
 ]);
 
 /** Max events stored per attempt, so a misbehaving client cannot fill the table. */
-export const MAX_EVENTS_PER_ATTEMPT = 200;
+export const MAX_EVENTS_PER_ATTEMPT = envInt("MAX_EVENTS_PER_ATTEMPT", 200, 1);
 
 export interface EventSummary {
   tabSwitches: number;

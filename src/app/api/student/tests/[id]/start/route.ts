@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { envInt } from "@/lib/env";
 import { HttpError, assertSameOrigin, handleError, requireStudent } from "@/lib/auth";
 import { parseParam } from "@/lib/http";
 import { memHit } from "@/lib/mem-limit";
@@ -11,13 +12,15 @@ import { getStartQuestions } from "@/lib/question-cache";
 
 export const dynamic = "force-dynamic";
 
+const START_RATE_LIMIT = envInt("START_RATE_LIMIT", 30, 5);
+
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     assertSameOrigin(req);
     const { userId: studentId } = await requireStudent();
     const testId = parseParam(z.string().min(1).max(40), (await params).id);
 
-    if (!memHit(`stu:start:${studentId}`, 30, 60_000)) throw new HttpError(429, "Too many requests. Please wait a moment.");
+    if (!memHit(`stu:start:${studentId}`, START_RATE_LIMIT, 60_000)) throw new HttpError(429, "Too many requests. Please wait a moment.");
 
     // Same 404 whether the test does not exist, is unpublished, or is not assigned to this student.
     const test = await db.test.findFirst({

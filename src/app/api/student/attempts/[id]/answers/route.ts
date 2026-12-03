@@ -4,12 +4,15 @@ import { db } from "@/lib/db";
 import { HttpError, handleError, requireStudent } from "@/lib/auth";
 import { parseJson, parseParam } from "@/lib/http";
 import { Prisma } from "@prisma/client";
+import { envInt } from "@/lib/env";
 import { memHit } from "@/lib/mem-limit";
 import { GRACE_MS, finalizeAttempt } from "@/lib/attempts";
 import { loadAttemptLite } from "@/lib/student-access";
 import { getOptionCounts } from "@/lib/question-cache";
 
 export const dynamic = "force-dynamic";
+
+const AUTOSAVE_RATE_LIMIT = envInt("AUTOSAVE_RATE_LIMIT", 120, 10);
 
 const schema = z.strictObject({
   answers: z
@@ -24,7 +27,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const attemptId = parseParam(z.string().min(1).max(40), (await params).id);
     const body = await parseJson(req, schema, 128 * 1024);
 
-    if (!memHit(`autosave:${studentId}`, 120, 60_000)) throw new HttpError(429, "Saving too quickly");
+    if (!memHit(`autosave:${studentId}`, AUTOSAVE_RATE_LIMIT, 60_000)) throw new HttpError(429, "Saving too quickly");
 
     const attempt = await loadAttemptLite(attemptId, studentId);
     if (attempt.status !== "IN_PROGRESS") {

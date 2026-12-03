@@ -23,7 +23,14 @@ export function assertSameOrigin(req: Request) {
   if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return;
   const origin = req.headers.get("origin");
   const host = req.headers.get("host");
-  if (!origin || !host || new URL(origin).host !== host) throw new HttpError(403, "Forbidden");
+  if (!origin || !host) throw new HttpError(403, "Forbidden");
+  let originHost: string;
+  try {
+    originHost = new URL(origin).host;
+  } catch {
+    throw new HttpError(403, "Forbidden");
+  }
+  if (originHost !== host) throw new HttpError(403, "Forbidden");
   if (req.headers.get("x-requested-with") !== "fetch") throw new HttpError(403, "Forbidden");
 }
 

@@ -1,5 +1,6 @@
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
+import { envInt } from "@/lib/env";
 
 /**
  * Per-test question caches, stored in memory for a short time so autosave and test start do not
@@ -8,8 +9,8 @@ import { db } from "@/lib/db";
  */
 export type OptionCounts = Map<string, number>;
 
-const TTL_MS = 60_000;
-const MAX_ENTRIES = 200;
+const TTL_MS = envInt("QUESTION_CACHE_TTL_MS", 60_000, 1000);
+const MAX_ENTRIES = envInt("QUESTION_CACHE_MAX", 200, 10);
 const stores: Map<string, { at: number; value: unknown }>[] = [];
 
 type Loader<T> = (testId: string) => Promise<T>;

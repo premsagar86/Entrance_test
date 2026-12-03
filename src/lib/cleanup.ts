@@ -1,7 +1,8 @@
 import { db } from "@/lib/db";
 import { finalizeAttempt } from "@/lib/attempts";
+import { envInt } from "@/lib/env";
 
-const STALE_AFTER_MS = 10 * 60_000;
+const STALE_AFTER_MS = envInt("CLEANUP_STALE_AFTER_MS", 10 * 60_000, 60_000);
 
 /**
  * Finalizes attempts still IN_PROGRESS well past their deadline (student closed the tab and never

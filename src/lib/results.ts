@@ -1,6 +1,7 @@
 import { db } from "./db";
+import { envInt } from "./env";
 
-export const PASS_PERCENT = 40;
+export const PASS_PERCENT = envInt("PASS_PERCENT", 40, 0);
 
 export interface ResultRow {
   rank: number;

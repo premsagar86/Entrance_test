@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { env } from "@/lib/env";
+import { env, envInt } from "@/lib/env";
 import { handleError } from "@/lib/auth";
 import { clientIp, parseJson } from "@/lib/http";
 import { hit, reset } from "@/lib/rate-limit";
@@ -19,10 +19,11 @@ const schema = z.union([
 ]);
 
 const FAIL = () => NextResponse.json({ error: "Invalid credentials" }, { status: 401 });
-const WINDOW = 15 * 60_000;
+const WINDOW = envInt("LOGIN_WINDOW_MS", 15 * 60_000, 1000);
 // Many students can share one public IP (a lab or campus network), so this is generous. The per-email
 // limit below is the real brute-force guard. Tune with LOGIN_IP_LIMIT.
-const IP_LIMIT = Math.max(30, Number(process.env.LOGIN_IP_LIMIT) || 3000);
+const IP_LIMIT = envInt("LOGIN_IP_LIMIT", 3000, 30);
+const EMAIL_LIMIT = envInt("LOGIN_EMAIL_LIMIT", 5, 1);
 
 export async function POST(req: Request) {
   try {
@@ -38,7 +39,7 @@ export async function POST(req: Request) {
         { status: 429, headers: { "Retry-After": "60" } },
       );
     }
-    const byEmail = await hit(`stu:email:${email}`, { limit: 5, windowMs: WINDOW, lockMs: WINDOW });
+    const byEmail = await hit(`stu:email:${email}`, { limit: EMAIL_LIMIT, windowMs: WINDOW, lockMs: WINDOW });
     if (!byEmail.allowed) {
       return NextResponse.json(
         { error: "Too many attempts. Try again later." },

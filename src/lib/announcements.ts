@@ -1,5 +1,6 @@
 import type { Audience, Prisma } from "@prisma/client";
 import { db } from "./db";
+import { envInt } from "./env";
 
 /** Prisma filter for announcements that are active and inside their start/end window right now. */
 export function liveWhere(audiences: Audience[], now = new Date()): Prisma.AnnouncementWhereInput {
@@ -15,7 +16,7 @@ export function liveWhere(audiences: Audience[], now = new Date()): Prisma.Annou
  * While it is live, students cannot START a test (running attempts continue and can still save and submit).
  */
 type Maintenance = { title: string; body: string } | null;
-const MAINTENANCE_TTL_MS = 5_000;
+const MAINTENANCE_TTL_MS = envInt("MAINTENANCE_CACHE_TTL_MS", 5_000, 1000);
 let maintenanceCache: { at: number; value: Maintenance } | null = null;
 
 // Cached per server instance for a few seconds: every student's Start would otherwise run this query.

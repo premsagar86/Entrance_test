@@ -2,19 +2,23 @@ import { cookies } from "next/headers";
 import type { UserType } from "@prisma/client";
 import { db } from "./db";
 import { randomToken, sha256 } from "./crypto";
+import { AUTH_COOKIE_NAMES, envInt } from "./env";
 
 const MIN = 60_000;
 
 export const SESSION_POLICY = {
-  // Admin: 2h idle, 8h absolute. Student: idle window covers a typical test plus buffer.
-  ADMIN: { idleMs: 120 * MIN, absoluteMs: 8 * 60 * MIN },
-  STUDENT: { idleMs: 4 * 60 * MIN, absoluteMs: 6 * 60 * MIN },
+  // Admin & student idle/absolute session windows (minutes configured via env).
+  ADMIN: {
+    idleMs: envInt("ADMIN_SESSION_IDLE_MIN", 120, 1) * MIN,
+    absoluteMs: envInt("ADMIN_SESSION_ABSOLUTE_MIN", 480, 1) * MIN,
+  },
+  STUDENT: {
+    idleMs: envInt("STUDENT_SESSION_IDLE_MIN", 240, 1) * MIN,
+    absoluteMs: envInt("STUDENT_SESSION_ABSOLUTE_MIN", 360, 1) * MIN,
+  },
 } as const;
 
-export const COOKIE_NAMES: Record<UserType, string> = {
-  STUDENT: "at_student",
-  ADMIN: "at_admin",
-};
+export const COOKIE_NAMES: Record<UserType, string> = AUTH_COOKIE_NAMES;
 
 function cookieOptions(expires: Date) {
   return {
@@ -59,9 +63,9 @@ export interface SessionInfo {
  * is the biggest avoidable load. Revocation (logout / new login elsewhere) can take up to the TTL to reach
  * other instances, which is acceptable for students. Admin sessions are never cached.
  */
-const SESSION_CACHE_TTL_MS = 120_000;
-const SESSION_SLIDE_STEP_MS = 15 * MIN;
-const SESSION_CACHE_MAX = 5_000;
+const SESSION_CACHE_TTL_MS = envInt("SESSION_CACHE_TTL_MS", 120_000, 1000);
+const SESSION_SLIDE_STEP_MS = envInt("SESSION_SLIDE_STEP_MS", 15 * MIN, MIN);
+const SESSION_CACHE_MAX = envInt("SESSION_CACHE_MAX", 5_000, 100);
 const sessionCache = new Map<string, { info: SessionInfo; cachedAt: number; expiresAt: number; absoluteExpiresAt: number }>();
 
 function cacheSession(idHash: string, info: SessionInfo, expiresAt: number, absoluteExpiresAt: number) {

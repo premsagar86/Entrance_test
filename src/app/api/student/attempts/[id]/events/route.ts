@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { envInt } from "@/lib/env";
 import { HttpError, handleError, requireStudent } from "@/lib/auth";
 import { parseJson, parseParam } from "@/lib/http";
 import { memHit } from "@/lib/mem-limit";
@@ -11,13 +12,15 @@ import { MAX_EVENTS_PER_ATTEMPT, eventBatchSchema } from "@/lib/attempt-events";
 
 export const dynamic = "force-dynamic";
 
+const EVENTS_RATE_LIMIT = envInt("EVENTS_RATE_LIMIT", 60, 10);
+
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const { userId: studentId } = await requireStudent();
     const attemptId = parseParam(z.string().min(1).max(40), (await params).id);
     const body = await parseJson(req, eventBatchSchema, 8192);
 
-    if (!memHit(`events:${studentId}`, 60, 60_000)) throw new HttpError(429, "Too many events");
+    if (!memHit(`events:${studentId}`, EVENTS_RATE_LIMIT, 60_000)) throw new HttpError(429, "Too many events");
 
     const attempt = await loadAttemptLite(attemptId, studentId);
     if (attempt.status !== "IN_PROGRESS" || Date.now() > attempt.expiresAt.getTime() + GRACE_MS) {

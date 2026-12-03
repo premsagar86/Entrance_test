@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { db } from "@/lib/db";
+import { envInt } from "@/lib/env";
 import { handleError } from "@/lib/auth";
 import { clientIp, parseJson } from "@/lib/http";
 import { hit } from "@/lib/rate-limit";
@@ -19,6 +20,8 @@ const schema = z.strictObject({
 });
 
 const FAIL = () => NextResponse.json({ error: "Invalid email or phone number" }, { status: 401 });
+const ADMIN_IP_LIMIT = envInt("ADMIN_LOGIN_IP_LIMIT", 10, 1);
+const ADMIN_EMAIL_LIMIT = envInt("ADMIN_LOGIN_EMAIL_LIMIT", 5, 1);
 
 /** Admin sign-in with email + phone number (the phone number acts as the password). */
 export async function POST(req: Request) {
@@ -27,8 +30,8 @@ export async function POST(req: Request) {
     const body = await parseJson(req, schema);
     const email = body.email.trim().toLowerCase();
 
-    const a = await hit(`adm:login:ip:${ip}`, { limit: 10, windowMs: 15 * 60_000 });
-    const b = await hit(`adm:login:email:${email}`, { limit: 5, windowMs: 10 * 60_000, lockMs: 10 * 60_000 });
+    const a = await hit(`adm:login:ip:${ip}`, { limit: ADMIN_IP_LIMIT, windowMs: 15 * 60_000 });
+    const b = await hit(`adm:login:email:${email}`, { limit: ADMIN_EMAIL_LIMIT, windowMs: 10 * 60_000, lockMs: 10 * 60_000 });
     if (!a.allowed || !b.allowed) {
       return NextResponse.json({ error: "Too many attempts. Please wait and try again." }, { status: 429 });
     }

@@ -15,3 +15,21 @@ export function env() {
   cached ??= schema.parse(process.env);
   return cached;
 }
+
+/** Reads an integer env setting with a safe fallback when unset or invalid (used outside secret validation). */
+export function envInt(name: string, fallback: number, min = 0): number {
+  const raw = process.env[name]?.trim();
+  if (!raw) return fallback;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= min ? Math.floor(n) : fallback;
+}
+
+/** Reads a non-empty string env setting with a fallback default. */
+export function envStr(name: string, fallback: string): string {
+  return process.env[name]?.trim() || fallback;
+}
+
+export const AUTH_COOKIE_NAMES = {
+  STUDENT: envStr("STUDENT_COOKIE_NAME", "at_student"),
+  ADMIN: envStr("ADMIN_COOKIE_NAME", "at_admin"),
+} as const;
