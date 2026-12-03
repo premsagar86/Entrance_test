@@ -17,13 +17,12 @@ const applySchema = z.strictObject({
   entries: z.array(z.strictObject({ n: z.number().int().min(1).max(500), option: z.number().int().min(0).max(5) })).min(1).max(500),
 });
 
-async function loadDraft(testId: string) {
+async function loadTestForKeys(testId: string) {
   const test = await db.test.findUnique({
     where: { id: testId },
     select: { status: true, questions: { orderBy: { order: "asc" }, select: { id: true, options: true, correctOption: true } } },
   });
   if (!test) throw new HttpError(404, "Test not found");
-  if (test.status !== "DRAFT") throw new HttpError(409, "Test is published; answer keys are locked");
   return test;
 }
 
@@ -33,7 +32,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const admin = await requireAdmin();
     const testId = parseParam(idSchema, (await params).id);
     const { entries } = await parseJson(req, applySchema);
-    const test = await loadDraft(testId);
+    const test = await loadTestForKeys(testId);
 
     const plan = planAnswerKey(entries, test.questions.map((q) => ({ options: q.options as unknown[], correctOption: q.correctOption })));
     if (plan.assign.length > 0) {
@@ -57,7 +56,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     assertSameOrigin(req);
     const admin = await requireAdmin();
     const testId = parseParam(idSchema, (await params).id);
-    await loadDraft(testId);
+    await loadTestForKeys(testId);
 
     const limit = await hit(`doc:key:${admin.userId}`, { limit: 30, windowMs: 60 * 60_000 });
     if (!limit.allowed) throw new HttpError(429, "Too many uploads. Try again later.");

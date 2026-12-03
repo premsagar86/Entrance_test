@@ -4,6 +4,8 @@ import { db } from "@/lib/db";
 import { assertSameOrigin, handleError, requireAdmin } from "@/lib/auth";
 import { parseJson, parseParam } from "@/lib/http";
 import { audit } from "@/lib/audit";
+import { syncTestTotalMarks } from "@/lib/admin-tests";
+import { clearOptionCountsCache } from "@/lib/question-cache";
 
 export const dynamic = "force-dynamic";
 
@@ -16,28 +18,23 @@ const patchSchema = z.strictObject({
   explanation: z.string().max(4000).nullable().optional(),
 });
 
-async function loadDraft(id: string) {
-  const q = await db.question.findUnique({ where: { id }, include: { test: { select: { status: true } } } });
-  if (!q) return { error: NextResponse.json({ error: "Not found" }, { status: 404 }) } as const;
-  if (q.test.status !== "DRAFT") {
-    return { error: NextResponse.json({ error: "Test is published; questions are locked" }, { status: 409 }) } as const;
-  }
-  return { q } as const;
-}
-
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const admin = await requireAdmin();
     const id = parseParam(idSchema, (await params).id);
     const b = await parseJson(req, patchSchema);
-    const r = await loadDraft(id);
-    if ("error" in r) return r.error;
-    const optCount = (b.options ?? (r.q.options as unknown[])).length;
-    const correct = b.correctOption === undefined ? r.q.correctOption : b.correctOption;
+    const q = await db.question.findUnique({ where: { id } });
+    if (!q) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    const optCount = (b.options ?? (q.options as unknown[])).length;
+    const correct = b.correctOption === undefined ? q.correctOption : b.correctOption;
     if (correct !== null && correct >= optCount) {
       return NextResponse.json({ error: "Answer index out of range" }, { status: 400 });
     }
-    await db.question.update({ where: { id }, data: b });
+    await db.$transaction(async (tx) => {
+      await tx.question.update({ where: { id }, data: b });
+      if (b.marks !== undefined) await syncTestTotalMarks(tx, q.testId);
+    });
+    clearOptionCountsCache();
     await audit(`admin:${admin.userId}`, "question.update", { id });
     return NextResponse.json({ ok: true });
   } catch (e) {
@@ -50,9 +47,13 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     assertSameOrigin(req);
     const admin = await requireAdmin();
     const id = parseParam(idSchema, (await params).id);
-    const r = await loadDraft(id);
-    if ("error" in r) return r.error;
-    await db.question.delete({ where: { id } });
+    const q = await db.question.findUnique({ where: { id }, select: { id: true, testId: true } });
+    if (!q) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    await db.$transaction(async (tx) => {
+      await tx.question.delete({ where: { id } });
+      await syncTestTotalMarks(tx, q.testId);
+    });
+    clearOptionCountsCache();
     await audit(`admin:${admin.userId}`, "question.delete", { id });
     return NextResponse.json({ ok: true });
   } catch (e) {

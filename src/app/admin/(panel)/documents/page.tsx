@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState, type CSSProperties } from "re
 import Link from "next/link";
 import { CheckCircle2, ChevronDown, FileText, FileUp, Sparkles } from "lucide-react";
 import { api, errorMessage, uploadFile } from "@/lib/client-api";
-import { Badge, Button, Empty, PageHeader, Panel, SkeletonRows, formatDate } from "@/components/admin";
+import { Badge, Button, ConfirmButton, Empty, PageHeader, Panel, SkeletonRows, formatDate } from "@/components/admin";
 import { useToast } from "@/components/Toast";
 import { ErrorText } from "@/components/ui";
 
@@ -68,6 +68,13 @@ export default function DocumentsPage() {
     if (!res.ok) return setError(errorMessage(res, "Could not read this document."));
     setResult(res.data);
     toast(`Found ${res.data.questions} question${res.data.questions === 1 ? "" : "s"} in ${file.name}.`);
+  }
+
+  async function remove(id: string) {
+    const res = await api("DELETE", `/api/admin/documents/${id}`);
+    if (!res.ok) return toast(errorMessage(res), "error");
+    toast("Document deleted.");
+    load();
   }
 
   return (
@@ -180,7 +187,12 @@ Explanation: Basic addition.`}</pre>
                       <td><Badge tone={STATUS_TONE[d.status]} live={d.status === "PARSING"}>{d.status.toLowerCase()}</Badge></td>
                       <td className="font-mono text-slate-700">{t ? t._count.questions : "-"}</td>
                       <td className="text-slate-500">{formatDate(d.createdAt)}</td>
-                      <td className="text-right">{t && <Link href={`/admin/tests/${t.id}`} className="font-medium text-brand-600 hover:underline">Review</Link>}</td>
+                      <td className="text-right">
+                        <div className="inline-flex items-center gap-3">
+                          {t && <Link href={`/admin/tests/${t.id}`} className="font-medium text-brand-600 hover:underline">Review</Link>}
+                          <ConfirmButton label="Delete" confirmLabel="Confirm delete" onConfirm={() => remove(d.id)} />
+                        </div>
+                      </td>
                     </tr>
                   );
                 })}

@@ -11,6 +11,7 @@ const createSchema = z
   .strictObject({
     title: z.string().min(1).max(200),
     durationMin: z.number().int().min(1).max(600),
+    negativeMarking: z.number().min(0).max(1).optional(),
     startAt: z.iso.datetime().optional(),
     endAt: z.iso.datetime().optional(),
     holdResults: z.boolean().optional(),
@@ -40,6 +41,7 @@ export async function POST(req: Request) {
       data: {
         title: b.title.trim(),
         durationMin: b.durationMin,
+        negativeMarking: b.negativeMarking ?? 0,
         startAt: b.startAt ? new Date(b.startAt) : null,
         endAt: b.endAt ? new Date(b.endAt) : null,
         holdResults: b.holdResults ?? false,

@@ -1,11 +1,11 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { BarChart3, CheckCircle2, ListChecks, Plus, Send, Settings2, UserPlus, X } from "lucide-react";
 import { api, errorMessage } from "@/lib/client-api";
-import { Badge, Button, Empty, FieldError, LinkButton, PageHeader, Panel, Select, Skeleton, SkeletonRows, Toggle, formatDate, fromLocalInput, toLocalInput } from "@/components/admin";
+import { Badge, Button, ConfirmButton, Empty, FieldError, LinkButton, PageHeader, Panel, Select, Skeleton, SkeletonRows, Toggle, fromLocalInput, toLocalInput } from "@/components/admin";
 import { useToast } from "@/components/Toast";
 import { ErrorText, Field, Segmented } from "@/components/ui";
 import { QuestionCard, QuestionForm, type Question } from "@/components/QuestionEditor";
@@ -17,6 +17,7 @@ interface TestDetail {
   status: "DRAFT" | "PUBLISHED" | "CLOSED";
   durationMin: number;
   totalMarks: number;
+  negativeMarking: number;
   startAt: string | null;
   endAt: string | null;
   holdResults: boolean;
@@ -38,6 +39,8 @@ function jumpTo(id: string | undefined) {
 
 export default function TestDetailPage() {
   const { id } = useParams<{ id: string }>();
+  const router = useRouter();
+  const toast = useToast();
   const [test, setTest] = useState<TestDetail | null>(null);
   const [questions, setQuestions] = useState<Question[]>([]);
   const [loading, setLoading] = useState(true);
@@ -94,6 +97,13 @@ export default function TestDetailPage() {
   const draft = test.status === "DRAFT";
   const missing = questions.filter((q) => q.correctOption === null || q.correctOption >= q.options.length || q.options.some((o) => !o.trim()));
 
+  async function removeTest() {
+    const res = await api("DELETE", `/api/admin/tests/${test!.id}`);
+    if (!res.ok) return toast(errorMessage(res), "error");
+    toast("Test deleted.");
+    router.push("/admin/tests");
+  }
+
   return (
     <>
       <PageHeader
@@ -110,6 +120,7 @@ export default function TestDetailPage() {
                 <BarChart3 className="h-4 w-4" /> View results ({test._count.attempts})
               </LinkButton>
             )}
+            <ConfirmButton label="Delete test" confirmLabel="Confirm delete" onConfirm={removeTest} />
           </>
         }
       />
@@ -122,14 +133,14 @@ export default function TestDetailPage() {
           index={2}
           icon={ListChecks}
           title="Questions"
-          description={draft ? "Click the correct option on each question to set its answer key. Anything flagged needs your attention." : "Published tests are locked, so questions and answer keys can no longer be changed. Create a new test to change them."}
+          description="Click the correct option on each question to set its answer key. Add, edit, or delete questions at any time."
         >
-          {draft && questions.length > 0 && <BulkAnswerKey testId={test.id} questions={questions} onDone={load} />}
+          {questions.length > 0 && <BulkAnswerKey testId={test.id} questions={questions} onDone={load} />}
           <div className="space-y-3">
             {questions.length === 0 && !adding && <Empty icon={ListChecks} title="No questions yet" text="Add one below, or upload a document on the Documents page." />}
             {questions.map((q, i) => (
               <div key={q.id} id={`q-${q.id}`} className="stg-i scroll-mt-28 rounded-xl" style={{ "--i": Math.min(i, 10) } as React.CSSProperties}>
-                <QuestionCard q={q} index={i} editable={draft} onChanged={load} />
+                <QuestionCard q={q} index={i} editable onChanged={load} />
               </div>
             ))}
             {adding && (
@@ -146,7 +157,7 @@ export default function TestDetailPage() {
               </div>
             )}
           </div>
-          {draft && !adding && (
+          {!adding && (
             <Button className="mt-4" onClick={() => setAdding(true)}>
               <Plus className="h-4 w-4" /> Add question
             </Button>
@@ -210,8 +221,16 @@ function PublishPanel({ testId, count, missing, onDone, onJump }: { testId: stri
 
 function SettingsPanel({ test, onSaved }: { test: TestDetail; onSaved: () => void }) {
   const toast = useToast();
-  const draft = test.status === "DRAFT";
-  const [f, setF] = useState({ title: test.title, durationMin: String(test.durationMin), startAt: toLocalInput(test.startAt), endAt: toLocalInput(test.endAt), holdResults: test.holdResults, showAnswers: test.showAnswers });
+  const [f, setF] = useState({
+    title: test.title,
+    status: test.status,
+    durationMin: String(test.durationMin),
+    negativeMarking: String(test.negativeMarking ?? 0),
+    startAt: toLocalInput(test.startAt),
+    endAt: toLocalInput(test.endAt),
+    holdResults: test.holdResults,
+    showAnswers: test.showAnswers,
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
 
@@ -219,15 +238,20 @@ function SettingsPanel({ test, onSaved }: { test: TestDetail; onSaved: () => voi
     e.preventDefault();
     const v: Record<string, string> = {};
     const dur = Number(f.durationMin);
+    const neg = Number(f.negativeMarking);
     if (!f.title.trim()) v.title = "Title is required.";
     if (!Number.isInteger(dur) || dur < 1 || dur > 600) v.durationMin = "Enter minutes between 1 and 600.";
+    if (!Number.isFinite(neg) || neg < 0 || neg > 1) v.negativeMarking = "Enter a fraction between 0 and 1.";
     if (f.startAt && f.endAt && new Date(f.endAt) <= new Date(f.startAt)) v.endAt = "End must be after the start.";
     setErrors(v);
     if (Object.keys(v).length) return;
     setBusy(true);
     const res = await api("PATCH", `/api/admin/tests/${test.id}`, {
       title: f.title.trim(),
-      ...(draft ? { durationMin: dur, startAt: fromLocalInput(f.startAt) ?? null } : {}),
+      status: f.status,
+      durationMin: dur,
+      negativeMarking: neg,
+      startAt: fromLocalInput(f.startAt) ?? null,
       endAt: fromLocalInput(f.endAt) ?? null,
       holdResults: f.holdResults,
       showAnswers: f.showAnswers,
@@ -242,24 +266,35 @@ function SettingsPanel({ test, onSaved }: { test: TestDetail; onSaved: () => voi
   }
 
   return (
-    <Panel index={1} icon={Settings2} title="Settings" description={draft ? undefined : `Duration and start time are locked after publishing. Opens ${formatDate(test.startAt)}.`}>
+    <Panel index={1} icon={Settings2} title="Settings" description="Update schedule, duration, scoring, status, and result visibility at any time.">
       <form onSubmit={save} noValidate className="grid gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <Field label="Title" value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} maxLength={200} />
           <FieldError message={errors.title} />
         </div>
         <div>
-          <Field label="Duration (minutes)" type="number" min={1} max={600} disabled={!draft} value={f.durationMin} onChange={(e) => setF({ ...f, durationMin: e.target.value })} />
+          <Field label="Duration (minutes)" type="number" min={1} max={600} value={f.durationMin} onChange={(e) => setF({ ...f, durationMin: e.target.value })} />
           <FieldError message={errors.durationMin} />
         </div>
-        <div />
         <div>
-          <Field label="Opens" type="datetime-local" disabled={!draft} value={f.startAt} onChange={(e) => setF({ ...f, startAt: e.target.value })} />
+          <Select label="Status" value={f.status} onChange={(e) => setF({ ...f, status: e.target.value as TestDetail["status"] })}>
+            <option value="DRAFT">Draft</option>
+            <option value="PUBLISHED">Published</option>
+            <option value="CLOSED">Closed</option>
+          </Select>
+        </div>
+        <div>
+          <Field label="Opens" type="datetime-local" value={f.startAt} onChange={(e) => setF({ ...f, startAt: e.target.value })} />
         </div>
         <div>
           <Field label="Closes" type="datetime-local" value={f.endAt} onChange={(e) => setF({ ...f, endAt: e.target.value })} />
           <FieldError message={errors.endAt} />
         </div>
+        <div>
+          <Field label="Negative marking (0 to 1)" type="number" step="0.05" min={0} max={1} value={f.negativeMarking} onChange={(e) => setF({ ...f, negativeMarking: e.target.value })} />
+          <FieldError message={errors.negativeMarking} />
+        </div>
+        <div />
         <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
           <Toggle label="Show correct answers after submit" description="Otherwise students see only their score." checked={f.showAnswers} onChange={(v) => setF({ ...f, showAnswers: v })} />
         </div>

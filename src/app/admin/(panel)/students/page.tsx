@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { Download, GraduationCap, Plus, Search, Upload, X } from "lucide-react";
+import { Download, GraduationCap, Pencil, Plus, Search, Upload, X } from "lucide-react";
 import { api, errorMessage, postText } from "@/lib/client-api";
 import { Avatar, Badge, Button, ConfirmButton, Empty, FieldError, PageHeader, Panel, SkeletonRows, formatDate } from "@/components/admin";
 import { Expand } from "@/components/motion";
@@ -26,12 +26,12 @@ interface ImportResult {
 const PAGE_SIZE = 50;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-function validate(f: { email: string; name: string; dob: string; rollNo: string }) {
+function validate(f: { email: string; name: string; dob: string; rollNo: string }, requireDob: boolean) {
   const e: Record<string, string> = {};
   if (!EMAIL_RE.test(f.email.trim())) e.email = "Enter a valid email address.";
   if (!f.name.trim()) e.name = "Name is required.";
-  if (!f.dob) e.dob = "Date of birth is required.";
-  else if (new Date(f.dob) > new Date()) e.dob = "Date of birth cannot be in the future.";
+  if (requireDob && !f.dob) e.dob = "Date of birth is required.";
+  else if (f.dob && new Date(f.dob) > new Date()) e.dob = "Date of birth cannot be in the future.";
   if (f.rollNo.length > 40) e.rollNo = "Roll number is too long.";
   return e;
 }
@@ -44,7 +44,7 @@ export default function StudentsPage() {
   const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [showForm, setShowForm] = useState(false);
+  const [formTarget, setFormTarget] = useState<Student | "new" | null>(null);
   const toast = useToast();
 
   const applyStudents = useCallback((res: Awaited<ReturnType<typeof api<{ items: Student[]; total: number }>>>) => {
@@ -95,21 +95,25 @@ export default function StudentsPage() {
         icon={GraduationCap}
         subtitle={`${total} registered. Only registered students can sign in.`}
         action={
-          <Button variant="primary" onClick={() => setShowForm((s) => !s)}>
-            <Plus className={`h-4 w-4 transition-transform duration-300 ${showForm ? "rotate-45" : ""}`} /> {showForm ? "Close form" : "Add student"}
+          <Button variant="primary" onClick={() => setFormTarget((s) => (s === "new" ? null : "new"))}>
+            <Plus className={`h-4 w-4 transition-transform duration-300 ${formTarget === "new" ? "rotate-45" : ""}`} /> {formTarget === "new" ? "Close form" : "Add student"}
           </Button>
         }
       />
 
-      <Expand open={showForm}>
+      <Expand open={formTarget !== null}>
         <div className="pb-6">
-          <AddStudent
-            onDone={() => {
-              setShowForm(false);
-              load();
-            }}
-            onCancel={() => setShowForm(false)}
-          />
+          {formTarget && (
+            <StudentForm
+              key={formTarget === "new" ? "new" : formTarget.id}
+              initial={formTarget === "new" ? undefined : formTarget}
+              onDone={() => {
+                setFormTarget(null);
+                load();
+              }}
+              onCancel={() => setFormTarget(null)}
+            />
+          )}
         </div>
       </Expand>
       <ImportPanel onDone={load} />
@@ -160,8 +164,13 @@ export default function StudentsPage() {
                     <td className="font-mono text-xs text-slate-600">{s.rollNo ?? <span className="text-slate-300">-</span>}</td>
                     <td>{s.batch ? <Badge tone="blue">{s.batch}</Badge> : <span className="text-slate-300">-</span>}</td>
                     <td className="text-slate-500">{formatDate(s.createdAt)}</td>
-                    <td className="text-right opacity-60 transition-opacity group-hover:opacity-100">
-                      <ConfirmButton label="Delete" confirmLabel="Confirm delete" onConfirm={() => remove(s.id)} />
+                    <td className="text-right opacity-80 transition-opacity group-hover:opacity-100">
+                      <div className="inline-flex items-center gap-2">
+                        <Button small variant="ghost" onClick={() => setFormTarget(s)}>
+                          <Pencil className="h-3.5 w-3.5" /> Edit
+                        </Button>
+                        <ConfirmButton label="Delete" confirmLabel="Confirm delete" onConfirm={() => remove(s.id)} />
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -189,9 +198,16 @@ export default function StudentsPage() {
   );
 }
 
-function AddStudent({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+function StudentForm({ initial, onDone, onCancel }: { initial?: Student; onDone: () => void; onCancel: () => void }) {
   const toast = useToast();
-  const [f, setF] = useState({ email: "", name: "", rollNo: "", dob: "", batch: "" });
+  const isEdit = Boolean(initial);
+  const [f, setF] = useState({
+    email: initial?.email ?? "",
+    name: initial?.name ?? "",
+    rollNo: initial?.rollNo ?? "",
+    dob: "",
+    batch: initial?.batch ?? "",
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [serverError, setServerError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -199,26 +215,27 @@ function AddStudent({ onDone, onCancel }: { onDone: () => void; onCancel: () => 
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
-    const v = validate(f);
+    const v = validate(f, !isEdit);
     setErrors(v);
     if (Object.keys(v).length) return;
     setBusy(true);
-    const res = await api("POST", "/api/admin/students", {
+    const payload = {
       email: f.email.trim(),
       name: f.name.trim(),
-      dob: f.dob,
-      ...(f.rollNo.trim() ? { rollNo: f.rollNo.trim() } : {}),
-      ...(f.batch.trim() ? { batch: f.batch.trim() } : {}),
-    });
+      ...(isEdit ? { rollNo: f.rollNo.trim() || null, batch: f.batch.trim() || null } : { ...(f.rollNo.trim() ? { rollNo: f.rollNo.trim() } : {}), ...(f.batch.trim() ? { batch: f.batch.trim() } : {}) }),
+      ...(f.dob ? { dob: f.dob } : {}),
+    };
+    const res = isEdit
+      ? await api("PATCH", `/api/admin/students/${initial!.id}`, payload)
+      : await api("POST", "/api/admin/students", payload);
     setBusy(false);
     if (!res.ok) return setServerError(errorMessage(res));
-    toast(`${f.name.trim()} was added.`);
-    setF({ email: "", name: "", rollNo: "", dob: "", batch: "" });
+    toast(isEdit ? `${f.name.trim()} updated.` : `${f.name.trim()} was added.`);
     onDone();
   }
 
   return (
-    <Panel icon={Plus} title="Add a student">
+    <Panel icon={isEdit ? Pencil : Plus} title={isEdit ? `Edit ${initial!.name}` : "Add a student"}>
       <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2" noValidate>
         <div>
           <Field label="Full name" value={f.name} onChange={set("name")} maxLength={120} />
@@ -229,7 +246,14 @@ function AddStudent({ onDone, onCancel }: { onDone: () => void; onCancel: () => 
           <FieldError message={errors.email} />
         </div>
         <div>
-          <Field label="Date of birth" type="date" value={f.dob} onChange={set("dob")} max={new Date().toISOString().slice(0, 10)} />
+          <Field
+            label={isEdit ? "New date of birth (optional)" : "Date of birth"}
+            type="date"
+            value={f.dob}
+            onChange={set("dob")}
+            max={new Date().toISOString().slice(0, 10)}
+            hint={isEdit ? "Leave blank to keep existing DOB." : undefined}
+          />
           <FieldError message={errors.dob} />
         </div>
         <div>
@@ -243,7 +267,7 @@ function AddStudent({ onDone, onCancel }: { onDone: () => void; onCancel: () => 
           <ErrorText message={serverError} />
           <div className="flex gap-2">
             <Button type="submit" variant="primary" busy={busy}>
-              Save student
+              {isEdit ? "Save changes" : "Save student"}
             </Button>
             <Button type="button" onClick={onCancel}>
               Cancel

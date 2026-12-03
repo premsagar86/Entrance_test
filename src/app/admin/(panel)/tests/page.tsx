@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, BookOpen, CalendarClock, Clock, ListChecks, Plus, Users } from "lucide-react";
 import { api, errorMessage } from "@/lib/client-api";
-import { Badge, Button, Empty, FieldError, PageHeader, Panel, SkeletonRows, formatDate, fromLocalInput } from "@/components/admin";
+import { Badge, Button, ConfirmButton, Empty, FieldError, PageHeader, Panel, SkeletonRows, formatDate, fromLocalInput } from "@/components/admin";
 import { Expand } from "@/components/motion";
+import { useToast } from "@/components/Toast";
 import { ErrorText, Field } from "@/components/ui";
 
 interface TestRow {
@@ -24,10 +25,18 @@ const TONE = { DRAFT: "gray", PUBLISHED: "green", CLOSED: "amber" } as const;
 const TILE = { DRAFT: "from-slate-500 to-slate-400", PUBLISHED: "from-emerald-600 to-teal-400", CLOSED: "from-amber-500 to-orange-400" } as const;
 
 export default function TestsPage() {
+  const toast = useToast();
   const [tests, setTests] = useState<TestRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
+
+  const load = useCallback(async () => {
+    const res = await api<{ items: TestRow[] }>("GET", "/api/admin/tests");
+    setLoading(false);
+    if (!res.ok) return setError(errorMessage(res));
+    setTests(res.data.items);
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -41,6 +50,13 @@ export default function TestsPage() {
       active = false;
     };
   }, []);
+
+  async function remove(id: string) {
+    const res = await api("DELETE", `/api/admin/tests/${id}`);
+    if (!res.ok) return toast(errorMessage(res), "error");
+    toast("Test deleted.");
+    load();
+  }
 
   return (
     <>
@@ -70,31 +86,35 @@ export default function TestsPage() {
       ) : (
         <div className="space-y-3">
           {tests.map((t, i) => (
-            <Link
+            <div
               key={t.id}
-              href={`/admin/tests/${t.id}`}
-              className="stg-i card-hover group flex flex-wrap items-center gap-x-5 gap-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+              className="stg-i card-hover group flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
               style={{ "--i": Math.min(i, 10) } as CSSProperties}
             >
-              <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm ${TILE[t.status]}`}>
-                <BookOpen className="h-5 w-5" />
-              </span>
-              <div className="min-w-0 flex-1 basis-56">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h3 className="truncate font-semibold text-slate-900 group-hover:text-brand-600">{t.title}</h3>
-                  <Badge tone={TONE[t.status]} live={t.status === "PUBLISHED"}>
-                    {t.status.toLowerCase()}
-                  </Badge>
+              <Link href={`/admin/tests/${t.id}`} className="flex min-w-0 flex-1 basis-56 items-center gap-4">
+                <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm ${TILE[t.status]}`}>
+                  <BookOpen className="h-5 w-5" />
+                </span>
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="truncate font-semibold text-slate-900 group-hover:text-brand-600">{t.title}</h3>
+                    <Badge tone={TONE[t.status]} live={t.status === "PUBLISHED"}>
+                      {t.status.toLowerCase()}
+                    </Badge>
+                  </div>
+                  <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-500">
+                    <span className="flex items-center gap-1.5"><ListChecks className="h-3.5 w-3.5" /> {t._count.questions} questions</span>
+                    <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" /> {t.durationMin} min</span>
+                    <span className="flex items-center gap-1.5"><Users className="h-3.5 w-3.5" /> {t._count.assignments} assigned</span>
+                    <span className="flex items-center gap-1.5"><CalendarClock className="h-3.5 w-3.5" /> {t.startAt ? `${formatDate(t.startAt)} - ${formatDate(t.endAt)}` : "Anytime"}</span>
+                  </div>
                 </div>
-                <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-500">
-                  <span className="flex items-center gap-1.5"><ListChecks className="h-3.5 w-3.5" /> {t._count.questions} questions</span>
-                  <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" /> {t.durationMin} min</span>
-                  <span className="flex items-center gap-1.5"><Users className="h-3.5 w-3.5" /> {t._count.assignments} assigned</span>
-                  <span className="flex items-center gap-1.5"><CalendarClock className="h-3.5 w-3.5" /> {t.startAt ? `${formatDate(t.startAt)} - ${formatDate(t.endAt)}` : "Anytime"}</span>
-                </div>
+                <ArrowRight className="h-5 w-5 shrink-0 text-slate-300 transition group-hover:translate-x-1 group-hover:text-brand-600" />
+              </Link>
+              <div className="shrink-0">
+                <ConfirmButton label="Delete" confirmLabel="Confirm delete" onConfirm={() => remove(t.id)} />
               </div>
-              <ArrowRight className="h-5 w-5 shrink-0 text-slate-300 transition group-hover:translate-x-1 group-hover:text-brand-600" />
-            </Link>
+            </div>
           ))}
         </div>
       )}
