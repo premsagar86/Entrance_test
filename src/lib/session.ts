@@ -59,7 +59,8 @@ export interface SessionInfo {
  * is the biggest avoidable load. Revocation (logout / new login elsewhere) can take up to the TTL to reach
  * other instances, which is acceptable for students. Admin sessions are never cached.
  */
-const SESSION_CACHE_TTL_MS = 30_000;
+const SESSION_CACHE_TTL_MS = 120_000;
+const SESSION_SLIDE_STEP_MS = 15 * MIN;
 const SESSION_CACHE_MAX = 5_000;
 const sessionCache = new Map<string, { info: SessionInfo; cachedAt: number; expiresAt: number; absoluteExpiresAt: number }>();
 
@@ -93,7 +94,7 @@ export async function getSession(userType: UserType): Promise<SessionInfo | null
   const idleMs = SESSION_POLICY[userType].idleMs;
   const next = new Date(Math.min(now.getTime() + idleMs, row.absoluteExpiresAt.getTime()));
   let expiresAtMs = row.expiresAt.getTime();
-  if (next.getTime() - expiresAtMs > MIN) {
+  if (next.getTime() - expiresAtMs > SESSION_SLIDE_STEP_MS) {
     await db.session.update({ where: { idHash: row.idHash }, data: { expiresAt: next } });
     expiresAtMs = next.getTime();
   }

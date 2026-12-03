@@ -45,7 +45,6 @@ export function AdminLoginForm({ active }: { active: boolean }) {
     setBusy(false);
     if (res.ok) {
       router.replace("/admin");
-      router.refresh();
       return;
     }
     fail(res.status === 401 ? "Invalid email or phone number." : errorMessage(res, "Sign in failed."));

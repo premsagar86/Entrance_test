@@ -3,7 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { HttpError, assertSameOrigin, handleError, requireStudent } from "@/lib/auth";
 import { parseParam } from "@/lib/http";
-import { hit } from "@/lib/rate-limit";
+import { memHit } from "@/lib/mem-limit";
 import { GRACE_MS, finalizeAttempt } from "@/lib/attempts";
 import { audit } from "@/lib/audit";
 import { activeMaintenance } from "@/lib/announcements";
@@ -17,8 +17,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const { userId: studentId } = await requireStudent();
     const testId = parseParam(z.string().min(1).max(40), (await params).id);
 
-    const lim = await hit(`stu:start:${studentId}`, { limit: 30, windowMs: 60_000 });
-    if (!lim.allowed) throw new HttpError(429, "Too many requests. Please wait a moment.");
+    if (!memHit(`stu:start:${studentId}`, 30, 60_000)) throw new HttpError(429, "Too many requests. Please wait a moment.");
 
     // Same 404 whether the test does not exist, is unpublished, or is not assigned to this student.
     const test = await db.test.findFirst({
@@ -39,6 +38,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       return NextResponse.json({ error: "You have already attempted this test.", attemptId: attempt.id, finished: true }, { status: 409 });
     }
 
+    let isNewAttempt = false;
     if (!attempt) {
       // Maintenance mode only blocks NEW attempts. Resuming a running attempt (handled above) is never blocked.
       const maintenance = await activeMaintenance();
@@ -50,6 +50,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       const expiresAt = new Date(test.endAt ? Math.min(byDuration, test.endAt.getTime()) : byDuration);
       try {
         attempt = await db.attempt.create({ data: { testId, studentId, expiresAt } });
+        isNewAttempt = true;
         await audit(`student:${studentId}`, "attempt.start", { testId, attemptId: attempt.id });
       } catch (e) {
         if ((e as { code?: string }).code !== "P2002") throw e;
@@ -57,7 +58,9 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       }
     }
 
-    const saved = await db.answer.findMany({ where: { attemptId: attempt.id }, select: { questionId: true, selectedOption: true } });
+    const saved = isNewAttempt
+      ? []
+      : await db.answer.findMany({ where: { attemptId: attempt.id }, select: { questionId: true, selectedOption: true } });
     return NextResponse.json({
       attemptId: attempt.id,
       title: test.title,

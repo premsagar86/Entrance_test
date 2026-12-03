@@ -40,7 +40,6 @@ export function StudentLoginForm({ active }: { active: boolean }) {
     setBusy(false);
     if (res.ok) {
       router.replace("/dashboard");
-      router.refresh();
       return;
     }
     fail(res.status === 429 ? "Too many attempts. Please wait a few minutes and try again." : res.data.error ?? "Login failed.");

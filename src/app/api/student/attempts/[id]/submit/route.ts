@@ -2,9 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { assertSameOrigin, handleError, requireStudent } from "@/lib/auth";
 import { parseParam } from "@/lib/http";
-import { GRACE_MS, finalizeAttempt, resultsVisible } from "@/lib/attempts";
-import { loadOwnedAttempt } from "@/lib/student-access";
-import { audit } from "@/lib/audit";
+import { finalizeAttempt, resultsVisible } from "@/lib/attempts";
 
 export const dynamic = "force-dynamic";
 
@@ -14,13 +12,13 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     assertSameOrigin(req);
     const { userId: studentId } = await requireStudent();
     const attemptId = parseParam(z.string().min(1).max(40), (await params).id);
-    const attempt = await loadOwnedAttempt(attemptId, studentId);
+    const r = await finalizeAttempt(attemptId, "SUBMITTED", {
+      studentId,
+      decideFromDeadline: true,
+      auditAction: "attempt.submit",
+    });
 
-    const late = Date.now() > attempt.expiresAt.getTime() + GRACE_MS;
-    const r = await finalizeAttempt(attempt.id, late ? "EXPIRED" : "SUBMITTED");
-    if (attempt.status === "IN_PROGRESS") await audit(`student:${studentId}`, "attempt.submit", { attemptId, status: r.status });
-
-    const visible = resultsVisible(attempt.test);
+    const visible = resultsVisible({ holdResults: r.holdResults ?? false, resultsReleasedAt: r.resultsReleasedAt ?? null });
     return NextResponse.json({
       attemptId: r.attemptId,
       status: r.status,

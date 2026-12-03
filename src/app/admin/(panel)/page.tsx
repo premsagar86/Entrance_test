@@ -16,19 +16,8 @@ const ACCENTS = {
   amber: { tile: "from-amber-500 to-orange-400", card: "to-amber-50/70", line: "#d97706" },
 } as const;
 
-/** Local-day key used to bucket timestamps. */
-const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
-
-/** Counts items per day over the window. */
-function bucketByDay(dates: Date[], days: { key: string }[]): number[] {
-  const counts = days.map(() => 0);
-  const index = new Map(days.map((d, i) => [d.key, i]));
-  for (const d of dates) {
-    const i = index.get(dayKey(d));
-    if (i !== undefined) counts[i]++;
-  }
-  return counts;
-}
+/** UTC YYYY-MM-DD key used to bucket timestamps. */
+const dayKey = (d: Date) => d.toISOString().slice(0, 10);
 
 function Sparkline({ values, color, label }: { values: number[]; color: string; label: string }) {
   const w = 120;
@@ -50,21 +39,21 @@ const fmtDateTime = (d: Date) => `${fmtDate(d)}, ${d.toLocaleTimeString("en-GB",
 
 export default async function AdminHome() {
   const now = new Date();
-  const since = new Date(now);
-  since.setHours(0, 0, 0, 0);
-  since.setDate(since.getDate() - (DAYS - 1));
+  const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (DAYS - 1)));
 
   const days = Array.from({ length: DAYS }, (_, i) => {
     const d = new Date(since);
-    d.setDate(since.getDate() + i);
+    d.setUTCDate(since.getUTCDate() + i);
     return { key: dayKey(d), label: fmtDate(d) };
   });
 
-  const [students, tests, published, attempts, scoreBuckets, recentAttempts, recentStudents, recentTests, live, upcoming] = await Promise.all([
-    db.student.count(),
-    db.test.count(),
-    db.test.count({ where: { status: "PUBLISHED" } }),
-    db.attempt.count({ where: { status: { not: "IN_PROGRESS" } } }),
+  const [kpiRows, scoreBuckets, dailyRows, live, upcoming] = await Promise.all([
+    db.$queryRaw<{ students: number; tests: number; published: number; attempts: number }[]>`
+      SELECT
+        (SELECT count(*)::int FROM students) AS students,
+        (SELECT count(*)::int FROM tests) AS tests,
+        (SELECT count(*)::int FROM tests WHERE status = 'PUBLISHED') AS published,
+        (SELECT count(*)::int FROM attempts WHERE status <> 'IN_PROGRESS') AS attempts`,
     db.$queryRaw<{ bucket: number; cnt: number; passed: number }[]>`
       SELECT
         LEAST(9, GREATEST(0, FLOOR(LEAST(100, GREATEST(0, (a.score::float / t.total_marks) * 100)) / 10)))::int AS bucket,
@@ -74,9 +63,14 @@ export default async function AdminHome() {
       JOIN tests t ON t.id = a.test_id
       WHERE a.status <> 'IN_PROGRESS' AND a.score IS NOT NULL AND t.total_marks > 0
       GROUP BY 1`,
-    db.attempt.findMany({ where: { startedAt: { gte: since } }, select: { startedAt: true } }),
-    db.student.findMany({ where: { createdAt: { gte: since } }, select: { createdAt: true } }),
-    db.test.findMany({ where: { createdAt: { gte: since } }, select: { createdAt: true, status: true } }),
+    db.$queryRaw<{ kind: string; day: string; cnt: number }[]>`
+      SELECT 'attempts' AS kind, to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, count(*)::int AS cnt FROM attempts WHERE started_at >= ${since} GROUP BY 2
+      UNION ALL
+      SELECT 'students', to_char("createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD'), count(*)::int FROM students WHERE "createdAt" >= ${since} GROUP BY 2
+      UNION ALL
+      SELECT 'tests', to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'), count(*)::int FROM tests WHERE created_at >= ${since} GROUP BY 2
+      UNION ALL
+      SELECT 'published', to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'), count(*)::int FROM tests WHERE created_at >= ${since} AND status = 'PUBLISHED' GROUP BY 2`,
     db.test.findMany({
       where: { status: "PUBLISHED", startAt: { lte: now }, OR: [{ endAt: null }, { endAt: { gt: now } }] },
       orderBy: { startAt: "desc" },
@@ -91,6 +85,8 @@ export default async function AdminHome() {
     }),
   ]);
 
+  const { students, tests, published, attempts } = kpiRows[0] ?? { students: 0, tests: 0, published: 0, attempts: 0 };
+
   // Pass rate and score distribution across all submitted attempts.
   const buckets = Array.from({ length: 10 }, () => 0);
   let totalScored = 0;
@@ -104,10 +100,20 @@ export default async function AdminHome() {
   const passRate = totalScored ? Math.round((passed / totalScored) * 100) : 0;
   const maxBucket = Math.max(1, ...buckets);
 
-  const attemptsPerDay = bucketByDay(recentAttempts.map((a) => a.startedAt), days);
-  const studentsPerDay = bucketByDay(recentStudents.map((s) => s.createdAt), days);
-  const testsPerDay = bucketByDay(recentTests.map((t) => t.createdAt), days);
-  const publishedPerDay = bucketByDay(recentTests.filter((t) => t.status === "PUBLISHED").map((t) => t.createdAt), days);
+  const dayIndex = new Map(days.map((d, i) => [d.key, i]));
+  const seriesFor = (kind: string) => {
+    const out = days.map(() => 0);
+    for (const r of dailyRows) {
+      if (r.kind !== kind) continue;
+      const idx = dayIndex.get(r.day);
+      if (idx !== undefined) out[idx] = r.cnt;
+    }
+    return out;
+  };
+  const attemptsPerDay = seriesFor("attempts");
+  const studentsPerDay = seriesFor("students");
+  const testsPerDay = seriesFor("tests");
+  const publishedPerDay = seriesFor("published");
   const attemptsInWindow = attemptsPerDay.reduce((s, n) => s + n, 0);
   const maxDay = Math.max(1, ...attemptsPerDay);
 

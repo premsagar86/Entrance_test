@@ -4,6 +4,10 @@ const nextConfig = {
   poweredByHeader: false,
   // Native/ESM-heavy parsers must not be bundled.
   serverExternalPackages: ["pdfjs-dist", "mammoth", "exceljs"],
+  experimental: {
+    // Cap build workers by available memory so high-core machines do not exhaust RAM.
+    memoryBasedWorkersCount: true,
+  },
   async headers() {
     return [
       {
@@ -15,6 +19,10 @@ const nextConfig = {
           { key: "Permissions-Policy", value: "camera=(), microphone=(), geolocation=(), payment=()" },
           { key: "X-Frame-Options", value: "DENY" },
         ],
+      },
+      {
+        source: "/api/:path*",
+        headers: [{ key: "Content-Security-Policy", value: "default-src 'none'; frame-ancestors 'none'" }],
       },
     ];
   },
