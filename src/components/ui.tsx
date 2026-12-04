@@ -97,7 +97,7 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
           role="tab"
           aria-selected={value === o.value}
           onClick={() => onChange(o.value)}
-          className={`relative z-10 rounded-md px-3 py-2 font-medium transition-colors ${value === o.value ? "text-slate-900" : "text-slate-500 hover:text-slate-700"}`}
+          className={`relative z-10 truncate rounded-md px-2 py-2 text-xs font-medium transition-colors sm:px-3 sm:text-sm ${value === o.value ? "text-slate-900" : "text-slate-500 hover:text-slate-700"}`}
         >
           {o.label}
         </button>

@@ -212,7 +212,7 @@ const MenuComponent = forwardRef<HTMLButtonElement, HoverMenuProps & ButtonHTMLA
                         animate={{ opacity: 1, scale: 1, x: 0, y: 0 }}
                         exit={{ opacity: 0, scale: 0.96, x: isNested ? -4 : 0, y: isNested ? 0 : -4, pointerEvents: "none" }}
                         transition={SPRING_UI}
-                        className="min-w-[210px] rounded-xl border border-slate-200/90 bg-white/95 p-1.5 shadow-[0_18px_40px_-14px_rgba(15,23,42,0.28)] backdrop-blur-md"
+                        className="min-w-[200px] max-w-[calc(100vw-1rem)] rounded-xl border border-slate-200/90 bg-white/95 p-1.5 shadow-[0_18px_40px_-14px_rgba(15,23,42,0.28)] backdrop-blur-md"
                       >
                         {children}
                       </motion.div>

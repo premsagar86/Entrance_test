@@ -128,12 +128,15 @@ export default async function AdminHome() {
 
   return (
     <>
-      <div className="relative">
-        <PageHeader title="Dashboard" subtitle={`Overview for ${now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.`} />
-        <span className="absolute right-0 top-1 flex items-center gap-1.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-brand-600">
-          <span className="h-2 w-2 rounded-full bg-brand-500" /> Live
-        </span>
-      </div>
+      <PageHeader
+        title="Dashboard"
+        subtitle={`Overview for ${now.toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}.`}
+        action={
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-brand-50 px-2.5 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-brand-600 ring-1 ring-brand-200">
+            <span className="h-2 w-2 rounded-full bg-brand-500" /> Live
+          </span>
+        }
+      />
 
       {/* KPI row */}
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

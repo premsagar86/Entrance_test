@@ -130,10 +130,12 @@ body {
 .auth__tabs { display: none; }
 
 @media (min-width: 768px) {
-  .auth { height: clamp(500px, calc(100svh - 210px), 640px); }
-  .auth-stage { height: 100svh; min-height: 0; overflow: hidden; }
-  .auth__pane { overflow: hidden; padding-top: 28px; padding-bottom: 28px; }
-  html:has(.auth-stage) { overflow: hidden; }
+  .auth { min-height: 520px; height: clamp(520px, calc(100dvh - 180px), 650px); }
+  .auth-stage { min-height: 100dvh; overflow-y: auto; }
+  .auth__pane { overflow-y: auto; padding: 28px 32px; }
+}
+@media (min-width: 1024px) {
+  .auth__pane { padding: 32px 48px; }
 }
 @media (max-width: 767px) {
   .auth__band { display: none; }

@@ -109,16 +109,18 @@ function ProductMock() {
         </div>
       </div>
 
-      <div className="lp-float absolute -left-8 bottom-16 flex items-center gap-2.5 rounded-2xl border border-white bg-white px-3.5 py-2.5 shadow-[0_14px_40px_-12px_rgba(15,23,42,0.35)]">
-        <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600"><CheckCircle2 className="h-4 w-4" /></span>
-        <div>
-          <p className="text-xs font-semibold text-slate-900">Answers autosaved</p>
-          <p className="text-[11px] text-slate-500">Safe if you refresh</p>
+      <div className="mt-4 grid grid-cols-2 gap-2.5 sm:mt-0 sm:block">
+        <div className="lp-float flex items-center gap-2.5 rounded-2xl border border-white bg-white px-3 py-2.5 shadow-[0_14px_40px_-12px_rgba(15,23,42,0.35)] sm:absolute sm:-left-8 sm:bottom-16 sm:px-3.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-600"><CheckCircle2 className="h-4 w-4" /></span>
+          <div className="min-w-0">
+            <p className="truncate text-xs font-semibold text-slate-900">Answers autosaved</p>
+            <p className="truncate text-[11px] text-slate-500">Safe if you refresh</p>
+          </div>
         </div>
-      </div>
-      <div className="lp-float absolute -right-4 -top-2 rounded-2xl border border-white bg-white px-3.5 py-2.5 shadow-[0_14px_40px_-12px_rgba(15,23,42,0.35)]" style={{ animationDelay: "-2s" }}>
-        <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">Sample result</p>
-        <p className="font-mono text-lg font-bold text-slate-900">42<span className="text-slate-400">/50</span></p>
+        <div className="lp-float rounded-2xl border border-white bg-white px-3 py-2.5 shadow-[0_14px_40px_-12px_rgba(15,23,42,0.35)] sm:absolute sm:-right-4 sm:-top-2 sm:px-3.5" style={{ animationDelay: "-2s" }}>
+          <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">Sample result</p>
+          <p className="font-mono text-lg font-bold text-slate-900">42<span className="text-slate-400">/50</span></p>
+        </div>
       </div>
       </div>
     </SpringIn>

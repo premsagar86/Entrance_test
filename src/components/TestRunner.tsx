@@ -385,11 +385,11 @@ export function TestRunner({ testId }: { testId: string }) {
   const unanswered = questions.length - answered;
 
   return (
-    <div className="min-h-screen bg-app">
+    <div className="min-h-dvh overflow-x-hidden bg-app">
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-surface/95 backdrop-blur">
-        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-3 px-4">
-          <p className="truncate text-sm font-semibold">{info?.title}</p>
-          <div className="flex items-center gap-3">
+        <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4">
+          <p className="min-w-0 flex-1 truncate text-sm font-semibold">{info?.title}</p>
+          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
             <SaveBadge state={save} />
             <div
               role="timer"
@@ -472,7 +472,7 @@ export function TestRunner({ testId }: { testId: string }) {
         <aside className="lg:sticky lg:top-24 lg:self-start">
           <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_6px_30px_-12px_rgba(37,99,235,0.25)]">
             <p className="text-sm font-semibold">Question palette</p>
-            <div className="mt-3 grid grid-cols-5 gap-2">
+            <div className="mt-3 grid grid-cols-5 gap-2 sm:grid-cols-8 lg:grid-cols-5">
               {questions.map((x, i) => {
                 const done = answers[x.id] !== null && answers[x.id] !== undefined;
                 return (
@@ -528,7 +528,7 @@ export function TestRunner({ testId }: { testId: string }) {
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
-  return <div className="flex min-h-screen items-center justify-center bg-app p-4"><SpringIn className="w-full flex justify-center">{children}</SpringIn></div>;
+  return <div className="flex min-h-dvh items-center justify-center bg-app p-4"><SpringIn className="w-full flex justify-center">{children}</SpringIn></div>;
 }
 
 function SaveBadge({ state }: { state: SaveState }) {

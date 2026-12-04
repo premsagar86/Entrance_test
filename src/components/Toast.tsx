@@ -155,7 +155,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     <ToastCtx.Provider value={apiValue}>
       <PendingCtx.Provider value={pendingKeys}>
         {children}
-        <div className="pointer-events-none fixed right-4 top-4 z-[60] flex w-[min(92vw,380px)] flex-col gap-2" aria-live="polite">
+        <div className="pointer-events-none fixed inset-x-3 top-3 z-[60] flex flex-col gap-2 sm:inset-x-auto sm:right-4 sm:top-4 sm:w-[min(92vw,380px)]" aria-live="polite">
           <AnimatePresence initial={false} mode="popLayout">
             {items.map((t) => (
               <motion.div

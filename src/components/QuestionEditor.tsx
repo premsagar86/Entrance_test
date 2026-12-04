@@ -107,12 +107,12 @@ export function QuestionCard({ q, index, editable, onChanged, onDelete }: { q: Q
           const isKey = key === i;
           const inner = (
             <>
-              <span className="font-semibold">{LETTERS[i]}.</span>
-              <span className="text-left">{o || <em className="text-red-600">empty</em>}</span>
+              <span className="shrink-0 font-semibold">{LETTERS[i]}.</span>
+              <span className="min-w-0 flex-1 break-words text-left">{o || <em className="text-red-600">empty</em>}</span>
               {isKey ? (
-                <motion.span initial={{ scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={SPRING_UI} className="ml-auto inline-flex items-center gap-1 text-xs font-medium"><CheckCircle2 className="h-3.5 w-3.5" /> Correct</motion.span>
+                <motion.span initial={{ scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={SPRING_UI} className="ml-auto inline-flex shrink-0 items-center gap-1 text-xs font-medium"><CheckCircle2 className="h-3.5 w-3.5" /> Correct</motion.span>
               ) : (
-                editable && <span className="ml-auto hidden text-xs font-medium text-brand-600 group-hover/opt:inline">Set as answer</span>
+                editable && <span className="ml-auto hidden shrink-0 text-xs font-medium text-brand-600 group-hover/opt:inline">Set as answer</span>
               )}
             </>
           );
@@ -190,9 +190,9 @@ export function QuestionForm({ testId, initial, title, onSaved, onCancel }: { te
         <legend className="mb-1.5 text-sm font-medium text-slate-700">Answer key: choose the correct option</legend>
         <div className="space-y-2">
           {options.map((o, i) => (
-            <div key={i} className="flex items-center gap-2">
-              <span className="w-5 text-sm font-semibold text-slate-500">{LETTERS[i]}</span>
-              <input className={`input-base h-10 ${correct === i ? "border-emerald-400 bg-emerald-50/50" : ""}`} value={o} onChange={(e) => setOpt(i, e.target.value)} aria-label={`Option ${LETTERS[i]}`} />
+            <div key={i} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+              <span className="w-5 shrink-0 text-sm font-semibold text-slate-500">{LETTERS[i]}</span>
+              <input className={`input-base h-10 min-w-0 flex-1 basis-40 ${correct === i ? "border-emerald-400 bg-emerald-50/50" : ""}`} value={o} onChange={(e) => setOpt(i, e.target.value)} aria-label={`Option ${LETTERS[i]}`} />
               <button
                 type="button"
                 aria-pressed={correct === i}

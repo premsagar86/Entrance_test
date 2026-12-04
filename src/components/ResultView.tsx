@@ -151,7 +151,7 @@ export function ResultView({ attemptId }: { attemptId: string }) {
               </motion.p>
             )}
           </div>
-          <dl className="grid grid-cols-3 gap-3 text-center text-sm">
+          <dl className="grid grid-cols-3 gap-2 text-center text-sm sm:gap-3">
             <Stat i={0} icon={<CheckCircle2 className="h-5 w-5 text-emerald-500" />} label="Correct" value={data.correct ?? 0} tone="bg-emerald-50" />
             <Stat i={1} icon={<XCircle className="h-5 w-5 text-red-500" />} label="Wrong" value={data.wrong ?? 0} tone="bg-red-50" />
             <Stat i={2} icon={<MinusCircle className="h-5 w-5 text-slate-400" />} label="Skipped" value={data.unanswered ?? 0} tone="bg-slate-50" />
@@ -205,7 +205,7 @@ export function ResultView({ attemptId }: { attemptId: string }) {
 
 function Stat({ icon, label, value, tone, i }: { icon: React.ReactNode; label: string; value: number; tone: string; i: number }) {
   return (
-    <SpringIn delay={(i + 2) * 0.04} className={`rounded-xl px-4 py-3 ${tone}`}>
+    <SpringIn delay={(i + 2) * 0.04} className={`rounded-xl px-2 py-2.5 sm:px-4 sm:py-3 ${tone}`}>
       <div className="flex justify-center">{icon}</div>
       <dd className="mt-1 font-mono text-xl font-bold text-slate-900">
         <CountUp value={value} />

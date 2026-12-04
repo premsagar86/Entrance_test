@@ -92,7 +92,7 @@ export function Modal({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: 10, scale: 0.96, pointerEvents: "none" }}
             transition={SPRING_UI}
-            className={`relative w-full rounded-2xl bg-white p-6 shadow-[0_30px_80px_-20px_rgba(15,23,42,0.5)] outline-none ${className}`}
+            className={`relative max-h-[90dvh] w-full overflow-y-auto rounded-2xl bg-white p-5 shadow-[0_30px_80px_-20px_rgba(15,23,42,0.5)] outline-none sm:p-6 ${className}`}
           >
             {children}
           </motion.div>

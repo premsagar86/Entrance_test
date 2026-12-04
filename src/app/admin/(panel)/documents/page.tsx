@@ -180,8 +180,49 @@ Explanation: Basic addition.`}</pre>
         ) : docs.length === 0 ? (
           <Empty icon={FileText} title="No documents yet" text="Uploaded papers will be listed here." />
         ) : (
-          <div className="overflow-x-auto">
-            <table className="tbl min-w-[560px]">
+          <>
+            <div className="space-y-3 md:hidden">
+              {docs.map((d) => {
+                const t = d.tests[0];
+                return (
+                  <div key={d.id} className="rounded-xl border border-slate-200 bg-slate-50/40 p-3.5">
+                    <div className="flex items-start gap-2.5">
+                      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600">
+                        <FileText className="h-4 w-4" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate font-medium text-slate-900">{d.filename}</p>
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                          <Badge tone={STATUS_TONE[d.status]} live={d.status === "PARSING"}>{d.status.toLowerCase()}</Badge>
+                          <span className="font-mono">{t ? `${t._count.questions} questions` : "-"}</span>
+                          <span>{formatDate(d.createdAt)}</span>
+                        </div>
+                      </div>
+                    </div>
+                    <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-200/70 pt-2.5">
+                      {t && (
+                        <Link
+                          href={`/admin/tests/${t.id}`}
+                          onMouseEnter={() => {
+                            prefetchApi(`/api/admin/tests/${t.id}`);
+                            prefetchApi(`/api/admin/tests/${t.id}/questions`);
+                          }}
+                          className="mr-auto text-sm font-medium text-brand-600 hover:underline"
+                        >
+                          Review test
+                        </Link>
+                      )}
+                      <Button small variant="ghost" onClick={() => remove(d)} className="text-red-600 hover:bg-red-50 hover:text-red-700">
+                        <Trash2 className="h-3.5 w-3.5" /> Delete
+                      </Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <div className="hidden overflow-x-auto md:block">
+              <table className="tbl min-w-[560px]">
               <thead>
                 <tr>
                   <th>File</th>
@@ -232,8 +273,9 @@ Explanation: Basic addition.`}</pre>
                   );
                 })}
               </tbody>
-            </table>
-          </div>
+              </table>
+            </div>
+          </>
         )}
       </Panel>
     </>

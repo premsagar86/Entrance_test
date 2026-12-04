@@ -33,14 +33,14 @@ export function Navbar({ viewer }: { viewer: Viewer }) {
         <Link href="/admin/login" className="hidden h-10 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:inline-flex">
           Admin sign in
         </Link>
-        <Link href="/login" className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-gradient-to-r from-brand-600 to-cyan-500 px-4 text-sm font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-cyan-600">
+        <Link href="/login" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-gradient-to-r from-brand-600 to-cyan-500 px-3 text-xs font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-cyan-600 sm:h-10 sm:px-4 sm:text-sm">
           Student sign in
         </Link>
       </>
     ) : (
       <Link
         href={viewer === "ADMIN" ? "/admin" : "/dashboard"}
-        className="inline-flex h-10 items-center gap-1.5 rounded-lg bg-gradient-to-r from-brand-600 to-cyan-500 px-4 text-sm font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-cyan-600"
+        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-gradient-to-r from-brand-600 to-cyan-500 px-3 text-xs font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-cyan-600 sm:h-10 sm:px-4 sm:text-sm"
       >
         {viewer === "ADMIN" ? "Go to admin panel" : "Go to dashboard"} <ArrowRight className="h-4 w-4" />
       </Link>
@@ -100,6 +100,9 @@ export function Navbar({ viewer }: { viewer: Viewer }) {
                   Admin sign in
                 </Link>
               )}
+              <Link href="/help" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                Help &amp; guides
+              </Link>
             </div>
           </motion.nav>
         )}

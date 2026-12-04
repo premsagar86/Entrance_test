@@ -19,7 +19,7 @@ export default async function ProfilePage() {
   return (
     <AppShell name={student.name}>
       <PageHeader title="Profile" subtitle="Your details as registered by your institute." />
-      <div className="grid gap-6 md:grid-cols-[320px_1fr]">
+      <div className="grid gap-6 lg:grid-cols-[300px_1fr]">
         <StudentProfileCard profile={student} />
         <Panel title="Account details" description="These details are managed by your institute. Contact them if something is wrong.">
           <dl className="grid gap-4 text-sm sm:grid-cols-2">

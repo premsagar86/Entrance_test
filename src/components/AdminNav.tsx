@@ -131,13 +131,13 @@ function PortalSidebar({ name: adminName, role, panelLabel, logoutTo, items, chi
   );
 
   const isAdmin = role === "Administrator";
-  const quickMenu = (compact: boolean) => (
+  const quickMenu = (compact: boolean, placement: "right-end" | "top-start" = "right-end") => (
     <div className="border-t border-slate-100 px-3 py-2">
       <HoverMenu
         label="Quick menu"
         icon={Compass}
         compact={compact}
-        placement="right-end"
+        placement={placement}
         title="Quick menu"
         className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 ${
           compact ? "justify-center" : "justify-between"
@@ -193,7 +193,7 @@ function PortalSidebar({ name: adminName, role, panelLabel, logoutTo, items, chi
   );
 
   return (
-    <div className="min-h-screen bg-app">
+    <div className="min-h-dvh overflow-x-hidden bg-app">
       {/* Desktop sidebar */}
       <motion.aside
         initial={false}
@@ -242,14 +242,14 @@ function PortalSidebar({ name: adminName, role, panelLabel, logoutTo, items, chi
               animate={{ x: 0 }}
               exit={{ x: "-100%", pointerEvents: "none" }}
               transition={SPRING_SOFT}
-              className="absolute inset-y-0 left-0 flex w-[270px] flex-col bg-white shadow-xl"
+              className="absolute inset-y-0 left-0 flex w-[min(84vw,280px)] flex-col bg-white shadow-xl"
             >
               <button onClick={() => setOpen(false)} aria-label="Close menu" className="absolute right-3 top-4 rounded-lg p-2 text-slate-500 hover:bg-slate-100">
                 <X className="h-5 w-5" />
               </button>
               {brand(false)}
               {nav(false)}
-              {quickMenu(false)}
+              {quickMenu(false, "top-start")}
               {footer(false)}
             </motion.aside>
           </div>

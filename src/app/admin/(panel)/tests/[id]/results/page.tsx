@@ -200,7 +200,7 @@ export default function ResultsPage() {
         <Empty title="No submissions yet" text={`${data.inProgress.length} in progress, ${data.notStarted.length} not started.`} />
       ) : (
         <>
-          <div className="grid grid-cols-2 gap-4 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
             <Stat i={0} label="Submitted" value={stats.attempts} />
             <Stat i={1} label="Average" value={stats.average} sub={`of ${test.totalMarks}`} />
             <Stat i={2} label="Median" value={stats.median} />
@@ -252,15 +252,15 @@ export default function ResultsPage() {
 
       <Panel index={4} className="mt-6">
         <div className="mb-4 flex flex-wrap items-center gap-3">
-          <div className="w-full sm:w-auto sm:min-w-[26rem]">
+          <div className="w-full md:w-auto md:min-w-[26rem]">
             <Segmented value={tab} onChange={setTab} options={[{ value: "results", label: `Results (${data.rows.length})` }, { value: "notStarted", label: `Not attempted (${data.notStarted.length})` }, { value: "inProgress", label: `In progress (${data.inProgress.length})` }]} />
           </div>
-          <div className="relative ml-auto w-full sm:w-64">
+          <div className="relative w-full sm:ml-auto sm:w-64">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input className="input-base h-10 pl-9" placeholder="Search name, email, roll no" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search" />
           </div>
           {batches.length > 0 && (
-            <Select className="w-auto" value={batch} onChange={(e) => setBatch(e.target.value)} aria-label="Filter by batch">
+            <Select className="w-full sm:w-auto" value={batch} onChange={(e) => setBatch(e.target.value)} aria-label="Filter by batch">
               <option value="">All batches</option>
               {batches.map((b) => <option key={b} value={b}>{b}</option>)}
             </Select>
@@ -269,8 +269,47 @@ export default function ResultsPage() {
 
         {tab === "results" && (
           rows.length === 0 ? <Empty title={data.rows.length ? "No students match your filters" : "No submissions yet"} /> : (
-            <div className="overflow-x-auto">
-              <table className="tbl min-w-[760px]">
+            <>
+              <div className="space-y-3 md:hidden">
+                {rows.map((r) => {
+                  const isOpen = open === r.attemptId;
+                  return (
+                    <div key={r.attemptId} className="rounded-xl border border-slate-200 bg-white p-3.5 shadow-sm">
+                      <button
+                        type="button"
+                        onClick={() => setOpen(isOpen ? null : r.attemptId)}
+                        className="flex w-full items-start gap-3 text-left"
+                      >
+                        <RankBadge rank={r.rank} />
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="truncate font-medium text-slate-900">{r.name}</p>
+                            <Badge tone={r.percentage >= 60 ? "green" : r.percentage >= 40 ? "amber" : "red"}>{r.percentage}%</Badge>
+                          </div>
+                          <p className="truncate text-xs text-slate-500">{r.rollNo ? `${r.rollNo} · ` : ""}{r.email}</p>
+                          <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
+                            <span className="font-mono font-semibold text-slate-900">{r.score} / {r.totalMarks}</span>
+                            <span className="font-mono">C/W/S: {r.correct}/{r.wrong}/{r.skipped}</span>
+                            <span>{mins(r.timeTakenSec)}</span>
+                            {r.batch && <Badge tone="blue">{r.batch}</Badge>}
+                          </div>
+                        </div>
+                        <ChevronRight className={`mt-1 h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${isOpen ? "rotate-90 text-brand-600" : ""}`} />
+                      </button>
+                      <Expand open={isOpen}>
+                        {isOpen && (
+                          <div className="mt-3 border-t border-slate-100 pt-3">
+                            <AttemptDetail attemptId={r.attemptId} onReset={() => scheduleAttemptReset(r.attemptId, r.name)} />
+                          </div>
+                        )}
+                      </Expand>
+                    </div>
+                  );
+                })}
+              </div>
+
+              <div className="hidden overflow-x-auto md:block">
+                <table className="tbl min-w-[760px]">
                 <thead>
                   <tr>
                     <Th onClick={() => toggleSort("rank")}>Rank</Th>
@@ -325,8 +364,9 @@ export default function ResultsPage() {
                     </Fragment>
                   ))}
                 </tbody>
-              </table>
-            </div>
+                </table>
+              </div>
+            </>
           )
         )}
 
@@ -380,9 +420,15 @@ function PeopleList({ people, inProgress, onReset }: { people: Person[]; inProgr
   return (
     <ul className="divide-y divide-slate-100 text-sm">
       {people.map((p) => (
-        <li key={p.studentId} className="flex items-center justify-between gap-3 py-2.5">
-          <div className="flex items-center gap-3"><Avatar name={p.name} size={32} /><div><span className="font-medium">{p.name}</span> <span className="text-xs text-slate-500">{p.rollNo ? `${p.rollNo} · ` : ""}{p.email}</span></div></div>
-          <div className="flex items-center gap-2">
+        <li key={p.studentId} className="flex flex-wrap items-center justify-between gap-2 py-2.5">
+          <div className="flex min-w-0 flex-1 items-center gap-3">
+            <Avatar name={p.name} size={32} />
+            <div className="min-w-0">
+              <p className="truncate font-medium">{p.name}</p>
+              <p className="truncate text-xs text-slate-500">{p.rollNo ? `${p.rollNo} · ` : ""}{p.email}</p>
+            </div>
+          </div>
+          <div className="flex shrink-0 items-center gap-2">
             {p.batch && <Badge tone="blue">{p.batch}</Badge>}
             {inProgress && p.attemptId && (
               <Button small variant="ghost" onClick={() => onReset(p.attemptId!, p.name)} className="text-red-600 hover:bg-red-50 hover:text-red-700">

@@ -156,8 +156,36 @@ export default function StudentsPage() {
         ) : items.length === 0 ? (
           <Empty icon={GraduationCap} title={query ? "No students match your search" : "No students yet"} text={query ? undefined : "Add a student or import a CSV to get started."} />
         ) : (
-          <div className={`overflow-x-auto transition-opacity ${loading ? "opacity-60" : ""}`}>
-            <table className="tbl min-w-[680px]">
+          <>
+            <div className={`space-y-3 transition-opacity md:hidden ${loading ? "opacity-60" : ""}`}>
+              {items.map((s) => (
+                <div key={s.id} className="rounded-xl border border-slate-200 bg-slate-50/40 p-3.5">
+                  <div className="flex items-start gap-3">
+                    <Avatar name={s.name} />
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-medium text-slate-900">{s.name}</p>
+                      <p className="truncate text-xs text-slate-500">{s.email}</p>
+                      <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                        {s.rollNo && <span className="font-mono">Roll {s.rollNo}</span>}
+                        {s.batch && <Badge tone="blue">{s.batch}</Badge>}
+                        <span>{formatDate(s.createdAt)}</span>
+                      </div>
+                    </div>
+                  </div>
+                  <div className="mt-3 flex items-center justify-end gap-2 border-t border-slate-200/70 pt-2.5">
+                    <Button small variant="ghost" onClick={() => setFormTarget(s)}>
+                      <Pencil className="h-3.5 w-3.5" /> Edit
+                    </Button>
+                    <Button small variant="ghost" onClick={() => remove(s)} className="text-red-600 hover:bg-red-50 hover:text-red-700">
+                      <Trash2 className="h-3.5 w-3.5" /> Delete
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            <div className={`hidden overflow-x-auto transition-opacity md:block ${loading ? "opacity-60" : ""}`}>
+              <table className="tbl min-w-[680px]">
               <thead>
                 <tr>
                   <th>Student</th>
@@ -195,11 +223,12 @@ export default function StudentsPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
-          </div>
+              </table>
+            </div>
+          </>
         )}
         {pages > 1 && (
-          <div className="mt-4 flex items-center justify-between text-sm text-slate-500">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500">
             <span>
               Page {page} of {pages}
             </span>
