@@ -1,4 +1,6 @@
 /** @type {import('next').NextConfig} */
+const backendUrl = (process.env.BACKEND_URL?.trim() || "http://127.0.0.1:4000").replace(/\/+$/, "");
+
 const nextConfig = {
   output: "standalone",
   poweredByHeader: false,
@@ -7,6 +9,14 @@ const nextConfig = {
   experimental: {
     // Cap build workers by available memory so high-core machines do not exhaust RAM.
     memoryBasedWorkersCount: true,
+  },
+  async rewrites() {
+    return [
+      {
+        source: "/api/:path*",
+        destination: `${backendUrl}/api/:path*`,
+      },
+    ];
   },
   async headers() {
     return [

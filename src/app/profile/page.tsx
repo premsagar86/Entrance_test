@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
-import { db } from "@/lib/db";
-import { getSession } from "@/lib/session";
+import { getViewerProfile } from "@/lib/backend";
 import { AppShell } from "@/components/AppShell";
 import { PageHeader, Panel } from "@/components/admin";
 import { StudentProfileCard } from "@/components/StudentProfileCard";
@@ -8,13 +7,9 @@ import { StudentProfileCard } from "@/components/StudentProfileCard";
 export const dynamic = "force-dynamic";
 
 export default async function ProfilePage() {
-  const session = await getSession("STUDENT");
-  if (!session) redirect("/login");
-  const student = await db.student.findUnique({
-    where: { id: session.userId },
-    select: { name: true, email: true, rollNo: true, batch: true },
-  });
-  if (!student) redirect("/login");
+  const viewer = await getViewerProfile("STUDENT");
+  if (!viewer || viewer.role !== "STUDENT") redirect("/login");
+  const student = { name: viewer.name, email: viewer.email, rollNo: viewer.rollNo ?? null, batch: viewer.batch ?? null };
   const details: [string, string][] = [
     ["Full name", student.name],
     ["Email", student.email],

@@ -1,6 +1,5 @@
 import { redirect } from "next/navigation";
-import { db } from "@/lib/db";
-import { getSession } from "@/lib/session";
+import { getViewerProfile } from "@/lib/backend";
 import { AppShell } from "@/components/AppShell";
 import { PageHeader, Panel } from "@/components/admin";
 
@@ -16,10 +15,8 @@ const FAQ: [string, string][] = [
 ];
 
 export default async function HelpPage() {
-  const session = await getSession("STUDENT");
-  if (!session) redirect("/login");
-  const student = await db.student.findUnique({ where: { id: session.userId }, select: { name: true } });
-  if (!student) redirect("/login");
+  const student = await getViewerProfile("STUDENT");
+  if (!student || student.role !== "STUDENT") redirect("/login");
   return (
     <AppShell name={student.name}>
       <PageHeader title="Help" subtitle="Answers to common questions about taking tests." />

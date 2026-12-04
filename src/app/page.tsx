@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getSession } from "@/lib/session";
+import { getViewerProfile } from "@/lib/backend";
 import { Navbar, type Viewer } from "@/components/landing/Navbar";
 import { Hero } from "@/components/landing/Hero";
 import { Audience, Banner, Faq, Features, FinalCta, Footer, Highlights, HowItWorks } from "@/components/landing/Sections";
@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 };
 
 export default async function Home() {
-  const viewer: Viewer = (await getSession("ADMIN")) ? "ADMIN" : (await getSession("STUDENT")) ? "STUDENT" : null;
+  const viewer: Viewer = (await getViewerProfile())?.role ?? null;
   return (
     <div className="landing lp-bg min-h-screen">
       <Navbar viewer={viewer} />

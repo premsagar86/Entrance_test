@@ -1,0 +1,318 @@
+import { Router } from "express";
+import { Prisma } from "@prisma/client";
+import { z } from "zod";
+import { db } from "../lib/db.js";
+import { envInt } from "../lib/env.js";
+import { HttpError, assertSameOrigin, requireStudent } from "../lib/auth.js";
+import { parseJson, parseParam, route } from "../lib/http.js";
+import { memHit } from "../lib/mem-limit.js";
+import { GRACE_MS, finalizeAttempt, resultsVisible } from "../lib/attempts.js";
+import { audit } from "../lib/audit.js";
+import { activeMaintenance } from "../lib/announcements.js";
+import { getOptionCounts, getStartQuestions } from "../lib/question-cache.js";
+import { loadAttemptLite, loadOwnedAttempt, type TestState } from "../lib/student-access.js";
+import { MAX_EVENTS_PER_ATTEMPT, eventBatchSchema } from "../lib/attempt-events.js";
+import { scoreAttempt } from "../lib/scoring.js";
+
+export const studentRouter = Router();
+
+const START_RATE_LIMIT = envInt("START_RATE_LIMIT", 30, 5);
+const AUTOSAVE_RATE_LIMIT = envInt("AUTOSAVE_RATE_LIMIT", 120, 10);
+const EVENTS_RATE_LIMIT = envInt("EVENTS_RATE_LIMIT", 60, 10);
+
+const idSchema = z.string().min(1).max(40);
+const answersSchema = z.strictObject({
+  answers: z
+    .array(z.strictObject({ questionId: z.string().min(1).max(40), selectedOption: z.number().int().min(0).max(5).nullable() }))
+    .min(1)
+    .max(500),
+});
+
+studentRouter.get(
+  "/tests",
+  route(async (req, res) => {
+    const { userId: studentId } = await requireStudent(req);
+    const now = Date.now();
+
+    const assignments = await db.testAssignment.findMany({
+      where: { studentId, test: { status: "PUBLISHED" } },
+      select: {
+        test: {
+          select: {
+            id: true,
+            title: true,
+            durationMin: true,
+            totalMarks: true,
+            startAt: true,
+            endAt: true,
+            holdResults: true,
+            resultsReleasedAt: true,
+            _count: { select: { questions: true } },
+          },
+        },
+      },
+    });
+    const testIds = assignments.map((a) => a.test.id);
+    let attempts = await db.attempt.findMany({ where: { studentId, testId: { in: testIds } } });
+
+    const stale = attempts.filter((a) => a.status === "IN_PROGRESS" && now > a.expiresAt.getTime() + GRACE_MS);
+    if (stale.length) {
+      await Promise.all(stale.map((a) => finalizeAttempt(a.id, "EXPIRED")));
+      attempts = await db.attempt.findMany({ where: { studentId, testId: { in: testIds } } });
+    }
+    const byTest = new Map(attempts.map((a) => [a.testId, a]));
+
+    const items = assignments.map(({ test }) => {
+      const a = byTest.get(test.id);
+      let state: TestState;
+      if (a) state = a.status === "IN_PROGRESS" ? "in_progress" : a.status === "SUBMITTED" ? "submitted" : "expired";
+      else if (test.startAt && test.startAt.getTime() > now) state = "upcoming";
+      else if (test.endAt && test.endAt.getTime() <= now) state = "closed";
+      else state = "open";
+
+      const finished = state === "submitted" || state === "expired";
+      const visible = finished && resultsVisible(test);
+      return {
+        id: test.id,
+        title: test.title,
+        durationMin: test.durationMin,
+        questionCount: test._count.questions,
+        totalMarks: test.totalMarks,
+        startAt: test.startAt,
+        endAt: test.endAt,
+        state,
+        attemptId: a?.id ?? null,
+        expiresAt: state === "in_progress" ? a?.expiresAt : null,
+        resultVisible: visible,
+        score: visible ? a?.score ?? null : null,
+      };
+    });
+    items.sort((x, y) => Number(y.state === "in_progress") - Number(x.state === "in_progress") || Number(y.state === "open") - Number(x.state === "open"));
+    return res.json({ items, serverNow: now });
+  }),
+);
+
+studentRouter.post(
+  "/tests/:id/start",
+  route(async (req, res) => {
+    assertSameOrigin(req);
+    const { userId: studentId } = await requireStudent(req);
+    const testId = parseParam(idSchema, req.params.id);
+
+    if (!memHit(`stu:start:${studentId}`, START_RATE_LIMIT, 60_000)) {
+      throw new HttpError(429, "Too many requests. Please wait a moment.");
+    }
+
+    const test = await db.test.findFirst({
+      where: { id: testId, status: "PUBLISHED", assignments: { some: { studentId } } },
+    });
+    if (!test) throw new HttpError(404, "Test not found");
+    const questions = await getStartQuestions(testId);
+    if (questions.length === 0) throw new HttpError(409, "This test has no questions yet");
+
+    const now = Date.now();
+    let attempt = await db.attempt.findUnique({ where: { testId_studentId: { testId, studentId } } });
+
+    if (attempt && attempt.status === "IN_PROGRESS" && now > attempt.expiresAt.getTime() + GRACE_MS) {
+      await finalizeAttempt(attempt.id, "EXPIRED");
+      attempt = await db.attempt.findUnique({ where: { id: attempt.id } });
+    }
+    if (attempt && attempt.status !== "IN_PROGRESS") {
+      return res.status(409).json({ error: "You have already attempted this test.", attemptId: attempt.id, finished: true });
+    }
+
+    let isNewAttempt = false;
+    if (!attempt) {
+      const maintenance = await activeMaintenance();
+      if (maintenance) throw new HttpError(503, `Tests cannot be started right now: ${maintenance.title}. Please try again later.`);
+      if (test.startAt && test.startAt.getTime() > now) throw new HttpError(403, "This test has not opened yet");
+      if (test.endAt && test.endAt.getTime() <= now) throw new HttpError(403, "This test has closed");
+      const byDuration = now + test.durationMin * 60_000;
+      const expiresAt = new Date(test.endAt ? Math.min(byDuration, test.endAt.getTime()) : byDuration);
+      try {
+        attempt = await db.attempt.create({ data: { testId, studentId, expiresAt } });
+        isNewAttempt = true;
+        await audit(`student:${studentId}`, "attempt.start", { testId, attemptId: attempt.id });
+      } catch (e) {
+        if ((e as { code?: string }).code !== "P2002") throw e;
+        attempt = await db.attempt.findUniqueOrThrow({ where: { testId_studentId: { testId, studentId } } });
+      }
+    }
+
+    const saved = isNewAttempt
+      ? []
+      : await db.answer.findMany({ where: { attemptId: attempt.id }, select: { questionId: true, selectedOption: true } });
+    return res.json({
+      attemptId: attempt.id,
+      title: test.title,
+      durationMin: test.durationMin,
+      expiresAt: attempt.expiresAt,
+      serverNow: now,
+      questions,
+      answers: Object.fromEntries(saved.map((a) => [a.questionId, a.selectedOption])),
+    });
+  }),
+);
+
+studentRouter.put(
+  "/attempts/:id/answers",
+  route(async (req, res) => {
+    const { userId: studentId } = await requireStudent(req);
+    const attemptId = parseParam(idSchema, req.params.id);
+    const body = parseJson(req, answersSchema, 128 * 1024);
+
+    if (!memHit(`autosave:${studentId}`, AUTOSAVE_RATE_LIMIT, 60_000)) {
+      throw new HttpError(429, "Saving too quickly");
+    }
+
+    const attempt = await loadAttemptLite(attemptId, studentId);
+    if (attempt.status !== "IN_PROGRESS") {
+      return res.status(409).json({ error: "This attempt is already finished.", expired: true });
+    }
+    if (Date.now() > attempt.expiresAt.getTime() + GRACE_MS) {
+      await finalizeAttempt(attempt.id, "EXPIRED");
+      return res.status(409).json({ error: "Time is up. Your test has been submitted.", expired: true });
+    }
+
+    const optionCount = await getOptionCounts(attempt.testId);
+    const dedup = new Map<string, number | null>();
+    for (const a of body.answers) {
+      const count = optionCount.get(a.questionId);
+      if (count === undefined) throw new HttpError(400, "Invalid question");
+      if (a.selectedOption !== null && a.selectedOption >= count) throw new HttpError(400, "Invalid option");
+      dedup.set(a.questionId, a.selectedOption);
+    }
+
+    const values = Prisma.join(
+      [...dedup].map(([questionId, selectedOption]) => Prisma.sql`(${attemptId}, ${questionId}, ${selectedOption}::int)`),
+    );
+    await db.$executeRaw`
+      INSERT INTO answers (attempt_id, question_id, selected_option, answered_at)
+      SELECT attempt_id, question_id, selected_option, now()
+      FROM (VALUES ${values}) AS v(attempt_id, question_id, selected_option)
+      ON CONFLICT (attempt_id, question_id)
+      DO UPDATE SET selected_option = EXCLUDED.selected_option, answered_at = now()`;
+
+    return res.json({ saved: dedup.size, serverNow: Date.now() });
+  }),
+);
+
+studentRouter.post(
+  "/attempts/:id/events",
+  route(async (req, res) => {
+    const { userId: studentId } = await requireStudent(req);
+    const attemptId = parseParam(idSchema, req.params.id);
+    const body = parseJson(req, eventBatchSchema, 8192);
+
+    if (!memHit(`events:${studentId}`, EVENTS_RATE_LIMIT, 60_000)) {
+      throw new HttpError(429, "Too many events");
+    }
+
+    const attempt = await loadAttemptLite(attemptId, studentId);
+    if (attempt.status !== "IN_PROGRESS" || Date.now() > attempt.expiresAt.getTime() + GRACE_MS) {
+      return res.json({ ok: true, ignored: true });
+    }
+
+    const types = "events" in body ? body.events.map((e) => e.type) : [body.type];
+    const values = Prisma.join(types.map((t) => Prisma.sql`(${t})`));
+
+    await db.$executeRaw`
+      INSERT INTO attempt_events (id, attempt_id, type, at)
+      SELECT gen_random_uuid()::text, ${attemptId}::text, v.t::text, now()
+      FROM (VALUES ${values}) AS v(t)
+      LIMIT GREATEST(0, ${MAX_EVENTS_PER_ATTEMPT}::int - (SELECT count(*)::int FROM attempt_events WHERE attempt_id = ${attemptId}::text))`;
+
+    return res.json({ ok: true });
+  }),
+);
+
+studentRouter.post(
+  "/attempts/:id/submit",
+  route(async (req, res) => {
+    assertSameOrigin(req);
+    const { userId: studentId } = await requireStudent(req);
+    const attemptId = parseParam(idSchema, req.params.id);
+    const r = await finalizeAttempt(attemptId, "SUBMITTED", {
+      studentId,
+      decideFromDeadline: true,
+      auditAction: "attempt.submit",
+    });
+
+    const visible = resultsVisible({ holdResults: r.holdResults ?? false, resultsReleasedAt: r.resultsReleasedAt ?? null });
+    return res.json({
+      attemptId: r.attemptId,
+      status: r.status,
+      resultVisible: visible,
+      ...(visible ? { score: r.score, totalMarks: r.totalMarks, correct: r.correct, wrong: r.wrong, unanswered: r.unanswered } : {}),
+    });
+  }),
+);
+
+studentRouter.get(
+  "/attempts/:id/result",
+  route(async (req, res) => {
+    const { userId: studentId } = await requireStudent(req);
+    const attemptId = parseParam(idSchema, req.params.id);
+    const attempt = await loadOwnedAttempt(attemptId, studentId);
+
+    if (attempt.status === "IN_PROGRESS") throw new HttpError(409, "Finish the test to see your result");
+
+    const base = { attemptId, testTitle: attempt.test.title, status: attempt.status, submittedAt: attempt.submittedAt };
+    if (!resultsVisible(attempt.test)) {
+      return res.json({ ...base, released: false });
+    }
+
+    const [questions, answers] = await Promise.all([
+      db.question.findMany({
+        where: { testId: attempt.testId },
+        orderBy: { order: "asc" },
+        select: { id: true, text: true, options: true, correctOption: true, explanation: true, marks: true },
+      }),
+      db.answer.findMany({ where: { attemptId }, select: { questionId: true, selectedOption: true } }),
+    ]);
+    const picked = new Map(answers.map((a) => [a.questionId, a.selectedOption] as const));
+    const r = scoreAttempt(questions, picked);
+    const score = attempt.score ?? Math.round(r.score);
+    const total = r.totalMarks;
+    const review = attempt.test.showAnswers ? questions.map((q) => ({ ...q, selectedOption: picked.get(q.id) ?? null })) : undefined;
+
+    return res.json({
+      ...base,
+      released: true,
+      score,
+      totalMarks: total,
+      percentage: total > 0 ? Math.round((score / total) * 1000) / 10 : 0,
+      correct: r.correct,
+      wrong: r.wrong,
+      unanswered: r.unanswered,
+      review,
+    });
+  }),
+);
+
+studentRouter.get(
+  "/results",
+  route(async (req, res) => {
+    const { userId: studentId } = await requireStudent(req);
+    const attempts = await db.attempt.findMany({
+      where: { studentId, status: { not: "IN_PROGRESS" } },
+      orderBy: { submittedAt: "desc" },
+      take: 100,
+      select: { id: true, score: true, status: true, submittedAt: true, test: { select: { title: true, totalMarks: true, holdResults: true, resultsReleasedAt: true } } },
+    });
+    return res.json({
+      items: attempts.map((a) => {
+        const visible = resultsVisible(a.test);
+        return {
+          id: a.id,
+          title: a.test.title,
+          status: a.status,
+          submittedAt: a.submittedAt,
+          released: visible,
+          score: visible ? a.score : null,
+          totalMarks: visible ? a.test.totalMarks : null,
+        };
+      }),
+    });
+  }),
+);
