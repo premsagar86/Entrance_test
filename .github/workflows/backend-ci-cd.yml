@@ -1,0 +1,149 @@
+name: Backend CI/CD
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend-ci-cd.yml"
+  pull_request:
+    paths:
+      - "backend/**"
+      - ".github/workflows/backend-ci-cd.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: backend-cicd-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ci:
+    name: Backend CI (Validate, Test, Build, Smoke)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: aptitude
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: aptitude
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U aptitude"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      DATABASE_URL: postgresql://aptitude:ci@localhost:5432/aptitude
+      DIRECT_URL: postgresql://aptitude:ci@localhost:5432/aptitude
+      SESSION_SECRET: ci-session-secret-ci-session-secret-ci-session
+      DOB_PEPPER: ci-dob-pepper-ci-dob-pepper-ci-dob-pepper-xx
+      PORT: "4000"
+      ALLOWED_ORIGINS: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies
+        run: npm ci
+
+      - name: Validate & generate Prisma client
+        run: |
+          npx prisma generate
+          npx prisma validate
+
+      - name: Apply migrations to clean Postgres
+        run: npx prisma migrate deploy
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Run backend unit tests
+        run: npm test
+
+      - name: Build TypeScript
+        run: npm run build
+
+      - name: Smoke test server startup (/api/health & /api/time)
+        run: |
+          node dist/server.js &
+          SERVER_PID=$!
+          trap "kill $SERVER_PID 2>/dev/null || true" EXIT
+          for i in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:4000/api/health; then
+              echo ""
+              curl -fsS http://127.0.0.1:4000/api/time
+              echo ""
+              exit 0
+            fi
+            sleep 0.5
+          done
+          echo "Backend failed health check"
+          exit 1
+
+      - name: Security audit (production dependencies)
+        run: npm audit --omit=dev --audit-level=high
+        continue-on-error: true
+
+  cd:
+    name: Backend CD (Migrate & Deploy)
+    needs: ci
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        if: ${{ secrets.PRODUCTION_DATABASE_URL != '' || secrets.RAILWAY_TOKEN != '' }}
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Run production database migrations (if PRODUCTION_DATABASE_URL set)
+        if: ${{ secrets.PRODUCTION_DATABASE_URL != '' }}
+        env:
+          DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
+          DIRECT_URL: ${{ secrets.PRODUCTION_DIRECT_URL || secrets.PRODUCTION_DATABASE_URL }}
+        run: |
+          npm ci --omit=dev
+          npx prisma migrate deploy
+
+      - name: Deploy to Render (via Deploy Hook)
+        if: ${{ secrets.RENDER_DEPLOY_HOOK_URL != '' }}
+        env:
+          RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        run: curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
+
+      - name: Deploy to Railway
+        if: ${{ secrets.RAILWAY_TOKEN != '' }}
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+          RAILWAY_SERVICE_ID: ${{ secrets.RAILWAY_SERVICE_ID }}
+        run: |
+          npm i -g @railway/cli
+          railway up --ci ${RAILWAY_SERVICE_ID:+--service "$RAILWAY_SERVICE_ID"}
+
+      - uses: superfly/flyctl-actions/setup-flyctl@master
+        if: ${{ secrets.FLY_API_TOKEN != '' }}
+
+      - name: Deploy to Fly.io
+        if: ${{ secrets.FLY_API_TOKEN != '' }}
+        env:
+          FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
+        run: flyctl deploy --remote-only
+
+      - name: Check deployment secret configuration
+        if: ${{ secrets.RENDER_DEPLOY_HOOK_URL == '' && secrets.RAILWAY_TOKEN == '' && secrets.FLY_API_TOKEN == '' }}
+        run: |
+          echo "CI passed. No deploy secret configured yet."
+          echo "Add one of RENDER_DEPLOY_HOOK_URL, RAILWAY_TOKEN, or FLY_API_TOKEN in GitHub -> Settings -> Secrets and variables -> Actions to enable automatic deployment."
