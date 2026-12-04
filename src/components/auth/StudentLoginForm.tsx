@@ -3,7 +3,9 @@
 import { useCallback, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { Hash, Mail } from "lucide-react";
+import { motion } from "motion/react";
 import { postJson } from "@/lib/client-api";
+import { SPRING_UI } from "@/components/motion";
 import { Turnstile, turnstileEnabled } from "@/components/Turnstile";
 import { ErrorText, Segmented, SubmitButton } from "@/components/ui";
 import { FloatField } from "@/components/auth/FloatField";
@@ -74,9 +76,9 @@ export function StudentLoginForm({ active }: { active: boolean }) {
       </div>
       {active && <Turnstile onToken={onToken} resetKey={resetKey} />}
       {error && (
-        <div key={errKey} className="anim-shake">
+        <motion.div key={errKey} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={SPRING_UI}>
           <ErrorText message={error} />
-        </div>
+        </motion.div>
       )}
       <div className="stg" style={stg(3)}>
         <SubmitButton busy={busy}>Sign in</SubmitButton>

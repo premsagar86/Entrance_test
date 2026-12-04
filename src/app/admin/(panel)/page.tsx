@@ -3,7 +3,7 @@ import { redirect } from "next/navigation";
 import { BookOpen, FileText, FileUp, Users, type LucideIcon } from "lucide-react";
 import { backendGet } from "@/lib/backend";
 import { PageHeader, Panel } from "@/components/admin";
-import { CountUp } from "@/components/motion";
+import { CountUp, SpringIn } from "@/components/motion";
 
 export const dynamic = "force-dynamic";
 
@@ -140,7 +140,7 @@ export default async function AdminHome() {
         {stats.map(({ label, value, icon: Icon, accent, series, note }, i) => {
           const total = series.reduce((s, n) => s + n, 0);
           return (
-            <div key={label} className={`stg-i card-hover rounded-2xl border border-white bg-gradient-to-br from-white ${ACCENTS[accent].card} p-5 shadow-[0_2px_16px_-4px_rgba(37,99,235,0.15)]`} style={{ "--i": i } as React.CSSProperties}>
+            <SpringIn key={label} delay={i * 0.04} className={`card-hover rounded-2xl border border-white bg-gradient-to-br from-white ${ACCENTS[accent].card} p-5 shadow-[0_2px_16px_-4px_rgba(37,99,235,0.15)]`}>
               <div className="flex items-center gap-4">
                 <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm ${ACCENTS[accent].tile}`}>
                   <Icon className="h-5 w-5" />
@@ -154,7 +154,7 @@ export default async function AdminHome() {
                 <Sparkline values={series} color={ACCENTS[accent].line} label={`${label} trend, ${total} ${note}`} />
                 <p className="mt-1 text-xs text-slate-500"><span className="font-semibold text-slate-700">{total}</span> {note}</p>
               </div>
-            </div>
+            </SpringIn>
           );
         })}
       </div>

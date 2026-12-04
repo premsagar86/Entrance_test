@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from "react";
 import { ChevronDown, FileUp, KeyRound, Wand2 } from "lucide-react";
 import { api, errorMessage, uploadFile } from "@/lib/client-api";
 import { Badge, Button } from "@/components/admin";
-import { Expand } from "@/components/motion";
+import { Expand, SpringIn } from "@/components/motion";
 import { useToast } from "@/components/Toast";
 import { ErrorText } from "@/components/ui";
 import { letter, parseAnswerKey, planAnswerKey } from "@/lib/answer-key";
@@ -99,7 +99,7 @@ export function BulkAnswerKey({ testId, questions, onDone }: { testId: string; q
           </div>
 
           {hasText && (
-            <div className="slide-down space-y-3 rounded-xl border border-slate-200 bg-white p-4">
+            <SpringIn y={8} className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
               <div className="flex flex-wrap items-center gap-2 text-sm">
                 <Wand2 className="h-4 w-4 text-brand-600" />
                 <span className="font-semibold text-slate-900">
@@ -128,7 +128,7 @@ export function BulkAnswerKey({ testId, questions, onDone }: { testId: string; q
                 {plan.unknownQuestion.length > 0 && <li className="text-red-600">Skipped, this test has only {questions.length} questions: {list(plan.unknownQuestion)}.</li>}
                 {parsed.duplicates.length > 0 && <li className="text-slate-500">Listed more than once, the first answer was used: {list(parsed.duplicates)}.</li>}
               </ul>
-            </div>
+            </SpringIn>
           )}
 
           <ErrorText message={error} />

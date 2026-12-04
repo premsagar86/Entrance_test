@@ -1,11 +1,14 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
+import { AnimatePresence, motion } from "motion/react";
+import { SPRING_UI } from "@/components/motion";
 
+const emptySubscribe = () => () => {};
 const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
-/** Accessible dialog: portal, blur backdrop, Escape to close, focus trap and focus restore. */
+/** Accessible dialog: portal, blur backdrop, Escape to close, interruptible spring, never blocks input while closing. */
 export function Modal({
   open,
   onClose,
@@ -22,8 +25,9 @@ export function Modal({
   className?: string;
 }) {
   const panel = useRef<HTMLDivElement>(null);
-  // Keep the latest onClose without re-running the focus/keyboard effect on every parent render.
   const closeRef = useRef(onClose);
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+
   useEffect(() => {
     closeRef.current = onClose;
   }, [onClose]);
@@ -63,14 +67,38 @@ export function Modal({
     };
   }, [open, dismissible]);
 
-  if (!open || typeof document === "undefined") return null;
+  if (!mounted || typeof document === "undefined") return null;
+
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="backdrop-enter absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={dismissible ? onClose : undefined} />
-      <div ref={panel} role="dialog" aria-modal="true" aria-label={label} tabIndex={-1} className={`modal-enter relative w-full rounded-2xl bg-white p-6 shadow-[0_30px_80px_-20px_rgba(15,23,42,0.5)] outline-none ${className}`}>
-        {children}
-      </div>
-    </div>,
+    <AnimatePresence>
+      {open && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <motion.div
+            aria-hidden
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0, pointerEvents: "none" }}
+            transition={{ duration: 0.18, ease: "easeOut" }}
+            className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm"
+            onClick={dismissible ? onClose : undefined}
+          />
+          <motion.div
+            ref={panel}
+            role="dialog"
+            aria-modal="true"
+            aria-label={label}
+            tabIndex={-1}
+            initial={{ opacity: 0, y: 14, scale: 0.96 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: 10, scale: 0.96, pointerEvents: "none" }}
+            transition={SPRING_UI}
+            className={`relative w-full rounded-2xl bg-white p-6 shadow-[0_30px_80px_-20px_rgba(15,23,42,0.5)] outline-none ${className}`}
+          >
+            {children}
+          </motion.div>
+        </div>
+      )}
+    </AnimatePresence>,
     document.body,
   );
 }

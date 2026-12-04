@@ -1,13 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowRight, BookOpen, CalendarClock, Clock, ListChecks, Plus, Users } from "lucide-react";
-import { api, errorMessage } from "@/lib/client-api";
-import { Badge, Button, ConfirmButton, Empty, FieldError, PageHeader, Panel, SkeletonRows, formatDate, fromLocalInput } from "@/components/admin";
-import { Expand } from "@/components/motion";
-import { useToast } from "@/components/Toast";
+import { ArrowRight, BookOpen, CalendarClock, Clock, ListChecks, Plus, Trash2, Users } from "lucide-react";
+import { api, errorMessage, peekApi, prefetchApi } from "@/lib/client-api";
+import { Badge, Button, Empty, FieldError, PageHeader, Panel, SkeletonRows, formatDate, fromLocalInput } from "@/components/admin";
+import { Expand, SpringIn } from "@/components/motion";
+import { usePendingActions, useToast } from "@/components/Toast";
 import { ErrorText, Field } from "@/components/ui";
 
 interface TestRow {
@@ -26,17 +26,11 @@ const TILE = { DRAFT: "from-slate-500 to-slate-400", PUBLISHED: "from-emerald-60
 
 export default function TestsPage() {
   const toast = useToast();
-  const [tests, setTests] = useState<TestRow[]>([]);
-  const [loading, setLoading] = useState(true);
+  const pending = usePendingActions();
+  const [tests, setTests] = useState<TestRow[]>(() => peekApi<{ items: TestRow[] }>("/api/admin/tests")?.data.items ?? []);
+  const [loading, setLoading] = useState(() => !peekApi("/api/admin/tests"));
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
-
-  const load = useCallback(async () => {
-    const res = await api<{ items: TestRow[] }>("GET", "/api/admin/tests");
-    setLoading(false);
-    if (!res.ok) return setError(errorMessage(res));
-    setTests(res.data.items);
-  }, []);
 
   useEffect(() => {
     let active = true;
@@ -51,12 +45,29 @@ export default function TestsPage() {
     };
   }, []);
 
-  async function remove(id: string) {
-    const res = await api("DELETE", `/api/admin/tests/${id}`);
-    if (!res.ok) return toast(errorMessage(res), "error");
-    toast("Test deleted.");
-    load();
+  function remove(test: TestRow) {
+    const idx = tests.findIndex((t) => t.id === test.id);
+    setTests((prev) => prev.filter((t) => t.id !== test.id));
+    toast.undo({
+      text: `Deleted "${test.title}".`,
+      pendingKey: `test:${test.id}`,
+      onUndo: () => {
+        setTests((prev) => {
+          if (prev.some((t) => t.id === test.id)) return prev;
+          const next = prev.slice();
+          next.splice(idx < 0 ? next.length : Math.min(idx, next.length), 0, test);
+          return next;
+        });
+      },
+      onCommit: async () => {
+        const res = await api("DELETE", `/api/admin/tests/${test.id}`);
+        if (!res.ok) return { ok: false, error: errorMessage(res) };
+      },
+      beacon: { url: `/api/admin/tests/${test.id}`, method: "DELETE" },
+    });
   }
+
+  const visibleTests = tests.filter((t) => !pending.has(`test:${t.id}`));
 
   return (
     <>
@@ -81,17 +92,28 @@ export default function TestsPage() {
         <Panel>
           <SkeletonRows rows={4} />
         </Panel>
-      ) : tests.length === 0 ? (
+      ) : visibleTests.length === 0 ? (
         <Empty icon={BookOpen} title="No tests yet" text="Create one here or upload a document." action={<Button variant="primary" onClick={() => setCreating(true)}><Plus className="h-4 w-4" /> New test</Button>} />
       ) : (
         <div className="space-y-3">
-          {tests.map((t, i) => (
-            <div
+          {visibleTests.map((t, i) => (
+            <SpringIn
               key={t.id}
-              className="stg-i card-hover group flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
-              style={{ "--i": Math.min(i, 10) } as CSSProperties}
+              delay={Math.min(i, 10) * 0.03}
+              className="card-hover group flex flex-wrap items-center gap-x-4 gap-y-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
             >
-              <Link href={`/admin/tests/${t.id}`} className="flex min-w-0 flex-1 basis-56 items-center gap-4">
+              <Link
+                href={`/admin/tests/${t.id}`}
+                onMouseEnter={() => {
+                  prefetchApi(`/api/admin/tests/${t.id}`);
+                  prefetchApi(`/api/admin/tests/${t.id}/questions`);
+                }}
+                onFocus={() => {
+                  prefetchApi(`/api/admin/tests/${t.id}`);
+                  prefetchApi(`/api/admin/tests/${t.id}/questions`);
+                }}
+                className="flex min-w-0 flex-1 basis-56 items-center gap-4"
+              >
                 <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm ${TILE[t.status]}`}>
                   <BookOpen className="h-5 w-5" />
                 </span>
@@ -112,9 +134,11 @@ export default function TestsPage() {
                 <ArrowRight className="h-5 w-5 shrink-0 text-slate-300 transition group-hover:translate-x-1 group-hover:text-brand-600" />
               </Link>
               <div className="shrink-0">
-                <ConfirmButton label="Delete" confirmLabel="Confirm delete" onConfirm={() => remove(t.id)} />
+                <Button small variant="ghost" onClick={() => remove(t)} className="text-red-600 hover:bg-red-50 hover:text-red-700">
+                  <Trash2 className="h-3.5 w-3.5" /> Delete
+                </Button>
               </div>
-            </div>
+            </SpringIn>
           ))}
         </div>
       )}

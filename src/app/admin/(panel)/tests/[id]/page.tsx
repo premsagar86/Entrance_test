@@ -3,9 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
-import { BarChart3, CheckCircle2, ListChecks, Plus, Send, Settings2, UserPlus, X } from "lucide-react";
-import { api, errorMessage } from "@/lib/client-api";
-import { Badge, Button, ConfirmButton, Empty, FieldError, LinkButton, PageHeader, Panel, Select, Skeleton, SkeletonRows, Toggle, fromLocalInput, toLocalInput } from "@/components/admin";
+import { BarChart3, CheckCircle2, ListChecks, Plus, Send, Settings2, Trash2, UserPlus, X } from "lucide-react";
+import { api, errorMessage, peekApi, prefetchApi } from "@/lib/client-api";
+import { Badge, Button, Empty, FieldError, LinkButton, PageHeader, Panel, Select, Skeleton, SkeletonRows, Toggle, fromLocalInput, toLocalInput } from "@/components/admin";
+import { Expand, SpringIn } from "@/components/motion";
 import { useToast } from "@/components/Toast";
 import { ErrorText, Field, Segmented } from "@/components/ui";
 import { QuestionCard, QuestionForm, type Question } from "@/components/QuestionEditor";
@@ -32,18 +33,17 @@ function jumpTo(id: string | undefined) {
   const el = document.getElementById(`q-${id}`);
   if (!el) return;
   el.scrollIntoView({ behavior: "smooth", block: "center" });
-  el.classList.remove("key-flash");
-  void el.offsetWidth; // restart the animation
-  el.classList.add("key-flash");
+  el.classList.add("ring-2", "ring-amber-400", "ring-offset-2", "transition-shadow");
+  window.setTimeout(() => el.classList.remove("ring-2", "ring-amber-400", "ring-offset-2"), 1500);
 }
 
 export default function TestDetailPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const toast = useToast();
-  const [test, setTest] = useState<TestDetail | null>(null);
-  const [questions, setQuestions] = useState<Question[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [test, setTest] = useState<TestDetail | null>(() => peekApi<TestDetail>(`/api/admin/tests/${id}`)?.data ?? null);
+  const [questions, setQuestions] = useState<Question[]>(() => peekApi<{ items: Question[] }>(`/api/admin/tests/${id}/questions`)?.data.items ?? []);
+  const [loading, setLoading] = useState(() => !peekApi<TestDetail>(`/api/admin/tests/${id}`));
   const [error, setError] = useState("");
   const [adding, setAdding] = useState(false);
 
@@ -97,11 +97,40 @@ export default function TestDetailPage() {
   const draft = test.status === "DRAFT";
   const missing = questions.filter((q) => q.correctOption === null || q.correctOption >= q.options.length || q.options.some((o) => !o.trim()));
 
-  async function removeTest() {
-    const res = await api("DELETE", `/api/admin/tests/${test!.id}`);
-    if (!res.ok) return toast(errorMessage(res), "error");
-    toast("Test deleted.");
+  function removeTest() {
+    const target = test!;
+    toast.undo({
+      text: `Deleted "${target.title}".`,
+      pendingKey: `test:${target.id}`,
+      onUndo: () => router.push(`/admin/tests/${target.id}`),
+      onCommit: async () => {
+        const res = await api("DELETE", `/api/admin/tests/${target.id}`);
+        if (!res.ok) return { ok: false, error: errorMessage(res) };
+      },
+      beacon: { url: `/api/admin/tests/${target.id}`, method: "DELETE" },
+    });
     router.push("/admin/tests");
+  }
+
+  function removeQuestion(q: Question, idx: number) {
+    setQuestions((prev) => prev.filter((item) => item.id !== q.id));
+    toast.undo({
+      text: `Question ${idx + 1} deleted.`,
+      pendingKey: `question:${q.id}`,
+      onUndo: () =>
+        setQuestions((prev) => {
+          if (prev.some((item) => item.id === q.id)) return prev;
+          const next = prev.slice();
+          next.splice(Math.min(idx, next.length), 0, q);
+          return next;
+        }),
+      onCommit: async () => {
+        const res = await api("DELETE", `/api/admin/questions/${q.id}`);
+        if (!res.ok) return { ok: false, error: errorMessage(res) };
+        load();
+      },
+      beacon: { url: `/api/admin/questions/${q.id}`, method: "DELETE" },
+    });
   }
 
   return (
@@ -116,11 +145,18 @@ export default function TestDetailPage() {
               {test.status.toLowerCase()}
             </Badge>
             {!draft && (
-              <LinkButton href={`/admin/tests/${test.id}/results`} variant="primary">
+              <LinkButton
+                href={`/admin/tests/${test.id}/results`}
+                variant="primary"
+                onMouseEnter={() => prefetchApi(`/api/admin/tests/${test.id}/results`)}
+                onFocus={() => prefetchApi(`/api/admin/tests/${test.id}/results`)}
+              >
                 <BarChart3 className="h-4 w-4" /> View results ({test._count.attempts})
               </LinkButton>
             )}
-            <ConfirmButton label="Delete test" confirmLabel="Confirm delete" onConfirm={removeTest} />
+            <Button small variant="ghost" onClick={removeTest} className="text-red-600 hover:bg-red-50 hover:text-red-700">
+              <Trash2 className="h-3.5 w-3.5" /> Delete test
+            </Button>
           </>
         }
       />
@@ -139,12 +175,14 @@ export default function TestDetailPage() {
           <div className="space-y-3">
             {questions.length === 0 && !adding && <Empty icon={ListChecks} title="No questions yet" text="Add one below, or upload a document on the Documents page." />}
             {questions.map((q, i) => (
-              <div key={q.id} id={`q-${q.id}`} className="stg-i scroll-mt-28 rounded-xl" style={{ "--i": Math.min(i, 10) } as React.CSSProperties}>
-                <QuestionCard q={q} index={i} editable onChanged={load} />
-              </div>
+              <SpringIn key={q.id} delay={Math.min(i, 10) * 0.03} className="scroll-mt-28 rounded-xl">
+                <div id={`q-${q.id}`}>
+                  <QuestionCard q={q} index={i} editable onChanged={load} onDelete={removeQuestion} />
+                </div>
+              </SpringIn>
             ))}
-            {adding && (
-              <div className="slide-down">
+            <Expand open={adding}>
+              {adding && (
                 <QuestionForm
                   testId={test.id}
                   title="New question"
@@ -154,8 +192,8 @@ export default function TestDetailPage() {
                     load();
                   }}
                 />
-              </div>
-            )}
+              )}
+            </Expand>
           </div>
           {!adding && (
             <Button className="mt-4" onClick={() => setAdding(true)}>
@@ -349,11 +387,11 @@ function AssignPanel({ testId, assigned, onDone }: { testId: string; assigned: n
         </div>
 
         {mode === "all" ? (
-          <p className="slide-down text-sm text-slate-600">
+          <SpringIn y={8} className="text-sm text-slate-600">
             The test will be sent to <strong>every student</strong>{total ? ` (${total})` : ""}.
-          </p>
+          </SpringIn>
         ) : (
-          <div className="slide-down space-y-3">
+          <SpringIn y={8} className="space-y-3">
             <div className="max-w-sm">
               <Select
                 aria-label="Add a batch"
@@ -382,7 +420,7 @@ function AssignPanel({ testId, assigned, onDone }: { testId: string; assigned: n
                 <span className="font-mono text-xs text-slate-500">{pickedCount} students</span>
               </div>
             )}
-          </div>
+          </SpringIn>
         )}
 
         <Button variant="primary" busy={busy} onClick={assign}>

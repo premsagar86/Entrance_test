@@ -25,7 +25,7 @@ export default async function HelpPage() {
           {FAQ.map(([q, a]) => (
             <details key={q} className="py-3 first:pt-0 last:pb-0">
               <summary className="cursor-pointer font-medium text-slate-900 transition hover:text-brand-600">{q}</summary>
-              <p className="slide-down mt-2 text-sm text-slate-600">{a}</p>
+              <p className="mt-2 text-sm text-slate-600">{a}</p>
             </details>
           ))}
         </div>

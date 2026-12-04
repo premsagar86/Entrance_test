@@ -1,13 +1,14 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useMemo, useState, type CSSProperties } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowUpDown, BarChart3, ChevronRight, Download, Medal, RefreshCw, Search, Send, Trophy } from "lucide-react";
-import { api, errorMessage } from "@/lib/client-api";
-import { Avatar, Badge, Button, ConfirmButton, Empty, LinkButton, PageHeader, Panel, Select, Skeleton, SkeletonCards, SkeletonRows, Spinner, formatDate } from "@/components/admin";
-import { CountUp } from "@/components/motion";
-import { useToast } from "@/components/Toast";
+import { ArrowUpDown, BarChart3, ChevronRight, Download, Medal, RefreshCw, RotateCcw, Search, Send, Trophy } from "lucide-react";
+import { motion } from "motion/react";
+import { api, errorMessage, peekApi, prefetchApi } from "@/lib/client-api";
+import { Avatar, Badge, Button, Empty, LinkButton, PageHeader, Panel, Select, Skeleton, SkeletonCards, SkeletonRows, Spinner, formatDate } from "@/components/admin";
+import { CountUp, Expand, SPRING_SOFT, SpringIn } from "@/components/motion";
+import { usePendingActions, useToast } from "@/components/Toast";
 import { ErrorText, Segmented } from "@/components/ui";
 
 interface Row {
@@ -59,9 +60,9 @@ const mins = (s: number | null) => (s === null ? "-" : s < 60 ? `${s}s` : `${Mat
 
 export default function ResultsPage() {
   const { id } = useParams<{ id: string }>();
-  const [data, setData] = useState<Data | null>(null);
+  const [data, setData] = useState<Data | null>(() => peekApi<Data>(`/api/admin/tests/${id}/results`)?.data ?? null);
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !peekApi<Data>(`/api/admin/tests/${id}/results`));
   const [refreshing, setRefreshing] = useState(false);
   const [tab, setTab] = useState<Tab>("results");
   const [q, setQ] = useState("");
@@ -70,6 +71,7 @@ export default function ResultsPage() {
   const [open, setOpen] = useState<string | null>(null);
   const [releasing, setReleasing] = useState(false);
   const toast = useToast();
+  const pending = usePendingActions();
 
   const applyResults = useCallback((res: Awaited<ReturnType<typeof api<Data>>>) => {
     setLoading(false);
@@ -106,10 +108,28 @@ export default function ResultsPage() {
   );
 
   const rows = useMemo(() => {
-    const list = (data?.rows ?? []).filter(matches);
+    const list = (data?.rows ?? []).filter((r) => !pending.has(`attempt:${r.attemptId}`) && matches(r));
     const v = (r: Row) => (sort.key === "rank" ? r.rank : sort.key === "name" ? r.name.toLowerCase() : sort.key === "score" ? r.score : r.timeTakenSec ?? Infinity);
     return list.sort((a, b) => (v(a) < v(b) ? -1 : v(a) > v(b) ? 1 : 0) * sort.dir);
-  }, [data, matches, sort]);
+  }, [data, matches, sort, pending]);
+
+  const scheduleAttemptReset = useCallback(
+    (attemptId: string, studentName?: string) => {
+      if (open === attemptId) setOpen(null);
+      toast.undo({
+        text: studentName ? `Reset attempt for ${studentName}.` : "Attempt reset. The student can start again.",
+        pendingKey: `attempt:${attemptId}`,
+        onUndo: () => {},
+        onCommit: async () => {
+          const res = await api("POST", `/api/admin/attempts/${attemptId}/reset`);
+          if (!res.ok) return { ok: false, error: errorMessage(res) };
+          load();
+        },
+        beacon: { url: `/api/admin/attempts/${attemptId}/reset`, method: "POST" },
+      });
+    },
+    [open, toast, load],
+  );
 
   function toggleSort(key: SortKey) {
     setSort((s) => (s.key === key ? { key, dir: (s.dir * -1) as 1 | -1 } : { key, dir: key === "score" ? -1 : 1 }));
@@ -194,7 +214,14 @@ export default function ResultsPage() {
                 {data.distribution.map((n, i) => (
                   <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
                     <span className="text-xs text-slate-500">{n || ""}</span>
-                    <div className="bar-rise w-full rounded-t bg-gradient-to-t from-brand-600 to-cyan-400 transition-[filter] hover:brightness-110" title={`${n} student${n === 1 ? "" : "s"}`} style={{ height: `${(n / maxBucket) * 100}%`, minHeight: n ? 4 : 0, "--i": i } as CSSProperties} />
+                    <motion.div
+                      initial={{ scaleY: 0 }}
+                      animate={{ scaleY: 1 }}
+                      transition={{ ...SPRING_SOFT, delay: i * 0.03 }}
+                      className="w-full origin-bottom rounded-t bg-gradient-to-t from-brand-600 to-cyan-400 transition-[filter] hover:brightness-110"
+                      title={`${n} student${n === 1 ? "" : "s"}`}
+                      style={{ height: `${(n / maxBucket) * 100}%`, minHeight: n ? 4 : 0 }}
+                    />
                     <span className="text-[10px] text-slate-400">{i * 10}</span>
                   </div>
                 ))}
@@ -211,9 +238,9 @@ export default function ResultsPage() {
                       <span className="shrink-0 font-medium">{s.correctPct}%</span>
                     </div>
                     <div className="mt-1 flex h-2 overflow-hidden rounded-full bg-slate-100" role="img" aria-label={`${s.correctPct}% correct, ${s.wrongPct}% wrong, ${s.skippedPct}% skipped`}>
-                      <div className="bar-grow bg-emerald-500" style={{ width: `${s.correctPct}%`, "--i": qi } as CSSProperties} />
-                      <div className="bar-grow bg-red-500" style={{ width: `${s.wrongPct}%`, "--i": qi } as CSSProperties} />
-                      <div className="bar-grow bg-slate-300" style={{ width: `${s.skippedPct}%`, "--i": qi } as CSSProperties} />
+                      <motion.div initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ ...SPRING_SOFT, delay: qi * 0.03 }} className="origin-left bg-emerald-500" style={{ width: `${s.correctPct}%` }} />
+                      <motion.div initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ ...SPRING_SOFT, delay: qi * 0.03 }} className="origin-left bg-red-500" style={{ width: `${s.wrongPct}%` }} />
+                      <motion.div initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={{ ...SPRING_SOFT, delay: qi * 0.03 }} className="origin-left bg-slate-300" style={{ width: `${s.skippedPct}%` }} />
                     </div>
                   </li>
                 ))}
@@ -257,9 +284,13 @@ export default function ResultsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {rows.map((r, i) => (
+                  {rows.map((r) => (
                     <Fragment key={r.attemptId}>
-                      <tr onClick={() => setOpen(open === r.attemptId ? null : r.attemptId)} className="cursor-pointer" style={{ "--i": Math.min(i, 14) } as CSSProperties}>
+                      <tr
+                        onClick={() => setOpen(open === r.attemptId ? null : r.attemptId)}
+                        onMouseEnter={() => prefetchApi(`/api/admin/attempts/${r.attemptId}`)}
+                        className="cursor-pointer"
+                      >
                         <td><RankBadge rank={r.rank} /></td>
                         <td>
                           <div className="flex items-center gap-3">
@@ -283,11 +314,11 @@ export default function ResultsPage() {
                         <td className="text-slate-400"><ChevronRight className={`h-4 w-4 transition-transform duration-300 ${open === r.attemptId ? "rotate-90 text-brand-600" : ""}`} /></td>
                       </tr>
                       {open === r.attemptId && (
-                        <tr style={{ animation: "none" }}>
+                        <tr>
                           <td colSpan={8} className="!bg-slate-50/80 !p-4">
-                            <div className="slide-down">
-                              <AttemptDetail attemptId={r.attemptId} onReset={() => { setOpen(null); load(); }} />
-                            </div>
+                            <Expand open>
+                              <AttemptDetail attemptId={r.attemptId} onReset={() => scheduleAttemptReset(r.attemptId, r.name)} />
+                            </Expand>
                           </td>
                         </tr>
                       )}
@@ -300,7 +331,11 @@ export default function ResultsPage() {
         )}
 
         {tab !== "results" && (
-          <PeopleList people={(tab === "notStarted" ? data.notStarted : data.inProgress).filter(matches)} inProgress={tab === "inProgress"} onChanged={load} />
+          <PeopleList
+            people={(tab === "notStarted" ? data.notStarted : data.inProgress.filter((p) => !p.attemptId || !pending.has(`attempt:${p.attemptId}`))).filter(matches)}
+            inProgress={tab === "inProgress"}
+            onReset={(attemptId, name) => scheduleAttemptReset(attemptId, name)}
+          />
         )}
       </Panel>
     </>
@@ -330,38 +365,34 @@ function RankBadge({ rank }: { rank: number }) {
 
 function Stat({ label, value, text, sub, suffix, i = 0 }: { label: string; value?: number; text?: string; sub?: string; suffix?: string; i?: number }) {
   return (
-    <div className="stg-i card-hover rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" style={{ "--i": i } as CSSProperties}>
+    <SpringIn delay={i * 0.04} className="card-hover rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
       <p className="label-mono text-slate-500">{label}</p>
       <p className="mt-2 font-mono text-2xl font-bold tracking-tight text-slate-900">
         {value !== undefined ? <CountUp value={value} suffix={suffix} /> : text}
         {sub && <span className="ml-1 font-sans text-sm font-normal text-slate-400">{sub}</span>}
       </p>
-    </div>
+    </SpringIn>
   );
 }
 
-function PeopleList({ people, inProgress, onChanged }: { people: Person[]; inProgress: boolean; onChanged: () => void }) {
-  const [err, setErr] = useState("");
-  const toast = useToast();
+function PeopleList({ people, inProgress, onReset }: { people: Person[]; inProgress: boolean; onReset: (attemptId: string, name: string) => void }) {
   if (people.length === 0) return <Empty title={inProgress ? "Nobody is taking this test right now" : "Everyone assigned has attempted this test"} />;
-  async function reset(attemptId: string) {
-    const res = await api("POST", `/api/admin/attempts/${attemptId}/reset`);
-    if (!res.ok) return setErr(errorMessage(res));
-    toast("Attempt reset. The student can start again.");
-    onChanged();
-  }
   return (
-    <>
-      <ErrorText message={err} />
-      <ul className="divide-y divide-slate-100 text-sm">
-        {people.map((p) => (
-          <li key={p.studentId} className="stg-i flex items-center justify-between gap-3 py-2.5" style={{ "--i": 0 } as CSSProperties}>
-            <div className="flex items-center gap-3"><Avatar name={p.name} size={32} /><div><span className="font-medium">{p.name}</span> <span className="text-xs text-slate-500">{p.rollNo ? `${p.rollNo} · ` : ""}{p.email}</span></div></div>
-            <div className="flex items-center gap-2">{p.batch && <Badge tone="blue">{p.batch}</Badge>}{inProgress && p.attemptId && <ConfirmButton label="Reset" confirmLabel="Reset attempt?" onConfirm={() => reset(p.attemptId!)} />}</div>
-          </li>
-        ))}
-      </ul>
-    </>
+    <ul className="divide-y divide-slate-100 text-sm">
+      {people.map((p) => (
+        <li key={p.studentId} className="flex items-center justify-between gap-3 py-2.5">
+          <div className="flex items-center gap-3"><Avatar name={p.name} size={32} /><div><span className="font-medium">{p.name}</span> <span className="text-xs text-slate-500">{p.rollNo ? `${p.rollNo} · ` : ""}{p.email}</span></div></div>
+          <div className="flex items-center gap-2">
+            {p.batch && <Badge tone="blue">{p.batch}</Badge>}
+            {inProgress && p.attemptId && (
+              <Button small variant="ghost" onClick={() => onReset(p.attemptId!, p.name)} className="text-red-600 hover:bg-red-50 hover:text-red-700">
+                <RotateCcw className="h-3.5 w-3.5" /> Reset
+              </Button>
+            )}
+          </div>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -372,25 +403,21 @@ function AttemptDetail({ attemptId, onReset }: { attemptId: string; onReset: () 
     api<Detail>("GET", `/api/admin/attempts/${attemptId}`).then((res) => (res.ok ? setD(res.data) : setError(errorMessage(res))));
   }, [attemptId]);
 
-  async function reset() {
-    const res = await api("POST", `/api/admin/attempts/${attemptId}/reset`);
-    if (!res.ok) return setError(errorMessage(res));
-    onReset();
-  }
-
   if (error) return <ErrorText message={error} />;
   if (!d) return <Spinner label="Loading answers..." />;
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-slate-500">Started {formatDate(d.startedAt)}{d.submittedAt ? `, submitted ${formatDate(d.submittedAt)}` : ""}</p>
-        <ConfirmButton label="Reset so they can retake" confirmLabel="Delete this attempt?" onConfirm={reset} />
+        <Button small variant="ghost" onClick={onReset} className="text-red-600 hover:bg-red-50 hover:text-red-700">
+          <RotateCcw className="h-3.5 w-3.5" /> Reset so they can retake
+        </Button>
       </div>
       <ol className="space-y-2">
         {d.questions.map((q, i) => {
           const ok = q.selectedOption !== null && q.selectedOption === q.correctOption;
           return (
-            <li key={q.id} className={`stg-i rounded-lg border p-3 text-sm ${q.selectedOption === null ? "border-slate-200 bg-white" : ok ? "border-emerald-200 bg-emerald-50/40" : "border-red-200 bg-red-50/40"}`} style={{ "--i": Math.min(i, 8) } as CSSProperties}>
+            <li key={q.id} className={`rounded-lg border p-3 text-sm ${q.selectedOption === null ? "border-slate-200 bg-white" : ok ? "border-emerald-200 bg-emerald-50/40" : "border-red-200 bg-red-50/40"}`}>
               <div className="flex items-start justify-between gap-2">
                 <p><span className="font-semibold text-slate-500">Q{i + 1}</span> {q.text}</p>
                 {q.selectedOption === null ? <Badge>Skipped</Badge> : ok ? <Badge tone="green">Correct</Badge> : <Badge tone="red">Wrong</Badge>}

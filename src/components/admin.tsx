@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, type AnchorHTMLAttributes, type ButtonHTMLAttributes, type CSSProperties, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from "react";
+import type { AnchorHTMLAttributes, ButtonHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from "react";
 import Link from "next/link";
 import { ArrowLeft, Inbox, Loader2, type LucideIcon } from "lucide-react";
+import { motion } from "motion/react";
+import { SPRING_SOFT, SPRING_UI, SpringIn } from "@/components/motion";
 
 export function PageHeader({ title, subtitle, action, back, icon: Icon }: { title: string; subtitle?: string; action?: ReactNode; back?: { href: string; label: string }; icon?: LucideIcon }) {
   return (
@@ -21,7 +23,12 @@ export function PageHeader({ title, subtitle, action, back, icon: Icon }: { titl
           )}
           <div>
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-[1.7rem]">{title}</h1>
-            <div className="bar-grow mt-1.5 h-0.5 w-16 rounded-full bg-gradient-to-r from-brand-600 to-cyan-400" />
+            <motion.div
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 1 }}
+              transition={SPRING_SOFT}
+              className="mt-1.5 h-0.5 w-16 origin-left rounded-full bg-gradient-to-r from-brand-600 to-cyan-400"
+            />
             {subtitle && <p className="mt-3 max-w-2xl text-sm text-slate-500">{subtitle}</p>}
           </div>
         </div>
@@ -33,9 +40,11 @@ export function PageHeader({ title, subtitle, action, back, icon: Icon }: { titl
 
 export function Panel({ title, description, children, className = "", icon: Icon, index }: { title?: string; description?: string; children: ReactNode; className?: string; icon?: LucideIcon; index?: number }) {
   return (
-    <section
-      className={`stg-i relative rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_16px_-6px_rgba(37,99,235,0.18)] ${className}`}
-      style={{ "--i": index ?? 0 } as CSSProperties}
+    <motion.section
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ ...SPRING_SOFT, delay: (index ?? 0) * 0.05 }}
+      className={`relative rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_16px_-6px_rgba(37,99,235,0.18)] ${className}`}
     >
       {title && (
         <div className="flex items-center gap-2.5">
@@ -49,7 +58,7 @@ export function Panel({ title, description, children, className = "", icon: Icon
       )}
       {description && <p className="mt-1 text-sm text-slate-500">{description}</p>}
       <div className={title ? "mt-4" : ""}>{children}</div>
-    </section>
+    </motion.section>
   );
 }
 
@@ -106,45 +115,6 @@ export function LinkButton({ href, variant = "secondary", small, children, class
   );
 }
 
-/** Two-step delete: the first click asks, the second confirms (no browser dialogs). */
-export function ConfirmButton({ label, confirmLabel = "Confirm", onConfirm, busy }: { label: ReactNode; confirmLabel?: string; onConfirm: () => void; busy?: boolean }) {
-  const [asking, setAsking] = useState(false);
-  const timer = useRef<ReturnType<typeof setTimeout>>();
-  useEffect(() => () => clearTimeout(timer.current), []);
-  if (!asking) {
-    return (
-      <Button
-        small
-        variant="ghost"
-        onClick={() => {
-          setAsking(true);
-          timer.current = setTimeout(() => setAsking(false), 4000);
-        }}
-      >
-        {label}
-      </Button>
-    );
-  }
-  return (
-    <span className="modal-enter relative inline-flex overflow-hidden rounded-lg">
-      <Button
-        small
-        variant="danger"
-        busy={busy}
-        onClick={() => {
-          clearTimeout(timer.current);
-          setAsking(false);
-          onConfirm();
-        }}
-      >
-        {confirmLabel}
-      </Button>
-      {/* shrinking bar shows how long until the confirmation reverts */}
-      <span className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 origin-left bg-white/70" style={{ animation: "confirm-bar 4s linear forwards" }} />
-    </span>
-  );
-}
-
 const FIELD = "w-full rounded-lg border bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 transition focus:outline-none focus:ring-4 disabled:bg-slate-100";
 const fieldTone = (error?: string) => (error ? "border-red-400 focus:border-red-500 focus:ring-red-100" : "border-slate-300 hover:border-slate-400 focus:border-brand-500 focus:ring-brand-100");
 
@@ -174,7 +144,7 @@ export function Select({ label, error, children, className = "", ...props }: { l
   );
 }
 
-/** Animated on/off switch (a real button with role="switch"). */
+/** Spring-animated on/off switch (a real button with role="switch"). */
 export function Toggle({ checked, onChange, label, description, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; description?: string; disabled?: boolean }) {
   return (
     <div className="flex items-start justify-between gap-4">
@@ -182,7 +152,24 @@ export function Toggle({ checked, onChange, label, description, disabled }: { ch
         <p className="text-sm font-medium text-slate-800">{label}</p>
         {description && <p className="mt-0.5 text-xs text-slate-500">{description}</p>}
       </div>
-      <button type="button" role="switch" aria-checked={checked} aria-label={label} disabled={disabled} onClick={() => onChange(!checked)} className="switch mt-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 disabled:opacity-50" />
+      <button
+        type="button"
+        role="switch"
+        aria-checked={checked}
+        aria-label={label}
+        disabled={disabled}
+        onClick={() => onChange(!checked)}
+        className={`relative mt-0.5 h-6 w-10 shrink-0 rounded-full p-0.5 transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 disabled:opacity-50 ${
+          checked ? "bg-gradient-to-r from-brand-600 to-cyan-500" : "bg-slate-300"
+        }`}
+      >
+        <motion.span
+          aria-hidden
+          animate={{ x: checked ? 16 : 0 }}
+          transition={SPRING_UI}
+          className="block h-5 w-5 rounded-full bg-white shadow-sm"
+        />
+      </button>
     </div>
   );
 }
@@ -235,14 +222,14 @@ export function SkeletonCards({ count = 4 }: { count?: number }) {
 
 export function Empty({ title, text, action, icon: Icon = Inbox }: { title: string; text?: string; action?: ReactNode; icon?: LucideIcon }) {
   return (
-    <div className="app-in rounded-2xl border border-dashed border-slate-300 bg-white/60 px-6 py-12 text-center">
+    <SpringIn className="rounded-2xl border border-dashed border-slate-300 bg-white/60 px-6 py-12 text-center">
       <span className="lp-float mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-50 to-cyan-50 text-brand-600 ring-1 ring-brand-100">
         <Icon className="h-6 w-6" />
       </span>
       <p className="mt-4 font-semibold text-slate-900">{title}</p>
       {text && <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">{text}</p>}
       {action && <div className="mt-5">{action}</div>}
-    </div>
+    </SpringIn>
   );
 }
 

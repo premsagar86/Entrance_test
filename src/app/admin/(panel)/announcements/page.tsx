@@ -1,9 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState, type CSSProperties } from "react";
-import { AlertTriangle, Info, Megaphone, Pencil, Plus, Sparkles, Wrench, type LucideIcon } from "lucide-react";
-import { api, errorMessage } from "@/lib/client-api";
-import { Badge, Button, ConfirmButton, Empty, FieldError, PageHeader, Panel, Select, SkeletonRows, Textarea, Toggle, formatDate, fromLocalInput, toLocalInput } from "@/components/admin";
+import { useCallback, useEffect, useState } from "react";
+import { AlertTriangle, Info, Megaphone, Pencil, Plus, Sparkles, Trash2, Wrench, type LucideIcon } from "lucide-react";
+import { motion } from "motion/react";
+import { api, errorMessage, peekApi } from "@/lib/client-api";
+import { Badge, Button, Empty, FieldError, PageHeader, Panel, Select, SkeletonRows, Textarea, Toggle, formatDate, fromLocalInput, toLocalInput } from "@/components/admin";
+import { Expand, SPRING_UI, SpringIn } from "@/components/motion";
 import { useToast } from "@/components/Toast";
 import { ErrorText, Field } from "@/components/ui";
 
@@ -35,8 +37,8 @@ const TYPE_META: Record<AnnType, { icon: LucideIcon; tile: string; edge: string 
 
 export default function AnnouncementsPage() {
   const toast = useToast();
-  const [items, setItems] = useState<Ann[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [items, setItems] = useState<Ann[]>(() => peekApi<{ items: Ann[] }>("/api/admin/announcements")?.data.items ?? []);
+  const [loading, setLoading] = useState(() => !peekApi("/api/admin/announcements"));
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<Ann | "new" | null>(null);
 
@@ -65,11 +67,26 @@ export default function AnnouncementsPage() {
     toast(a.isActive ? "Announcement disabled." : "Announcement enabled.");
     load();
   }
-  async function remove(a: Ann) {
-    const res = await api("DELETE", `/api/admin/announcements/${a.id}`);
-    if (!res.ok) return toast(errorMessage(res), "error");
-    toast("Announcement deleted.");
-    load();
+  function remove(a: Ann) {
+    const idx = items.findIndex((x) => x.id === a.id);
+    setItems((prev) => prev.filter((x) => x.id !== a.id));
+    if (editing && editing !== "new" && editing.id === a.id) setEditing(null);
+    toast.undo({
+      text: `Deleted "${a.title}".`,
+      pendingKey: `ann:${a.id}`,
+      onUndo: () =>
+        setItems((prev) => {
+          if (prev.some((x) => x.id === a.id)) return prev;
+          const next = prev.slice();
+          next.splice(idx < 0 ? next.length : Math.min(idx, next.length), 0, a);
+          return next;
+        }),
+      onCommit: async () => {
+        const res = await api("DELETE", `/api/admin/announcements/${a.id}`);
+        if (!res.ok) return { ok: false, error: errorMessage(res) };
+      },
+      beacon: { url: `/api/admin/announcements/${a.id}`, method: "DELETE" },
+    });
   }
 
   return (
@@ -84,20 +101,22 @@ export default function AnnouncementsPage() {
           </Button>
         }
       />
-      {editing && (
-        <div className="slide-down mb-6">
-          <AnnouncementForm
-            key={editing === "new" ? "new" : editing.id}
-            initial={editing === "new" ? undefined : editing}
-            onCancel={() => setEditing(null)}
-            onSaved={() => {
-              toast(editing === "new" ? "Announcement published." : "Changes saved.");
-              setEditing(null);
-              load();
-            }}
-          />
-        </div>
-      )}
+      <Expand open={Boolean(editing)}>
+        {editing && (
+          <div className="mb-6">
+            <AnnouncementForm
+              key={editing === "new" ? "new" : editing.id}
+              initial={editing === "new" ? undefined : editing}
+              onCancel={() => setEditing(null)}
+              onSaved={() => {
+                toast(editing === "new" ? "Announcement published." : "Changes saved.");
+                setEditing(null);
+                load();
+              }}
+            />
+          </div>
+        )}
+      </Expand>
       <ErrorText message={error} />
       {loading ? (
         <Panel>
@@ -106,12 +125,12 @@ export default function AnnouncementsPage() {
       ) : items.length === 0 ? (
         <Empty icon={Megaphone} title="No announcements yet" text="Create one to show a banner to students, such as 'Scheduled maintenance on Sunday'." action={<Button variant="primary" onClick={() => setEditing("new")}><Plus className="h-4 w-4" /> New announcement</Button>} />
       ) : (
-        <ul className="space-y-3">
+        <div className="space-y-3">
           {items.map((a, i) => {
             const m = TYPE_META[a.type];
             const Icon = m.icon;
             return (
-              <li key={a.id} className={`stg-i card-hover flex flex-wrap items-start gap-4 rounded-2xl border border-l-4 border-slate-200 bg-white p-4 shadow-sm ${m.edge} ${a.isActive ? "" : "opacity-70"}`} style={{ "--i": Math.min(i, 10) } as CSSProperties}>
+              <SpringIn key={a.id} delay={Math.min(i, 10) * 0.03} className={`card-hover flex flex-wrap items-start gap-4 rounded-2xl border border-l-4 border-slate-200 bg-white p-4 shadow-sm ${m.edge} ${a.isActive ? "" : "opacity-70"}`}>
                 <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm ${m.tile}`}>
                   <Icon className="h-5 w-5" />
                 </span>
@@ -129,16 +148,29 @@ export default function AnnouncementsPage() {
                   </p>
                 </div>
                 <div className="flex items-center gap-3">
-                  <button role="switch" aria-checked={a.isActive} aria-label={a.isActive ? "Disable announcement" : "Enable announcement"} onClick={() => toggle(a)} className="switch focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-200" />
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={a.isActive}
+                    aria-label={a.isActive ? "Disable announcement" : "Enable announcement"}
+                    onClick={() => toggle(a)}
+                    className={`relative h-6 w-10 shrink-0 rounded-full p-0.5 transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${
+                      a.isActive ? "bg-gradient-to-r from-brand-600 to-cyan-500" : "bg-slate-300"
+                    }`}
+                  >
+                    <motion.span aria-hidden animate={{ x: a.isActive ? 16 : 0 }} transition={SPRING_UI} className="block h-5 w-5 rounded-full bg-white shadow-sm" />
+                  </button>
                   <Button small variant="ghost" onClick={() => setEditing(a)}>
                     <Pencil className="h-3.5 w-3.5" /> Edit
                   </Button>
-                  <ConfirmButton label="Delete" confirmLabel="Confirm delete" onConfirm={() => remove(a)} />
+                  <Button small variant="ghost" onClick={() => remove(a)} className="text-red-600 hover:bg-red-50 hover:text-red-700">
+                    <Trash2 className="h-3.5 w-3.5" /> Delete
+                  </Button>
                 </div>
-              </li>
+              </SpringIn>
             );
           })}
-        </ul>
+        </div>
       )}
     </>
   );
@@ -226,11 +258,11 @@ function AnnouncementForm({ initial, onSaved, onCancel }: { initial?: Ann; onSav
 
         <div className="space-y-2 text-sm sm:col-span-2">
           {blocksTests && (
-            <p className="slide-down rounded-lg bg-red-50 px-3 py-2 text-red-800">
+            <SpringIn y={6} className="rounded-lg bg-red-50 px-3 py-2 text-red-800">
               <strong>Maintenance mode:</strong> while this is live, students cannot start new tests. Tests already in progress keep working and can be submitted.
-            </p>
+            </SpringIn>
           )}
-          {f.type === "RELEASE_NOTE" && <p className="slide-down rounded-lg bg-brand-50 px-3 py-2 text-brand-800">Shown once to each signed-in user as a &quot;What&apos;s new&quot; pop-up. It never appears on the login page.</p>}
+          {f.type === "RELEASE_NOTE" && <SpringIn y={6} className="rounded-lg bg-brand-50 px-3 py-2 text-brand-800">Shown once to each signed-in user as a &quot;What&apos;s new&quot; pop-up. It never appears on the login page.</SpringIn>}
           {publicRisk && <p className="text-slate-500">&quot;Everyone&quot; notices are also visible on the public login pages. Don&apos;t put anything private here.</p>}
         </div>
 

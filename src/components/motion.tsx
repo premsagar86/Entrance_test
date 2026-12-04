@@ -1,6 +1,46 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { AnimatePresence, MotionConfig, motion } from "motion/react";
+
+/** Interruptible spring configs: reverse from current position and velocity on interruption. */
+export const SPRING_UI = { type: "spring", stiffness: 440, damping: 34, mass: 0.85 } as const;
+export const SPRING_SOFT = { type: "spring", stiffness: 300, damping: 30, mass: 0.95 } as const;
+export const SPRING_BLADE = { type: "spring", stiffness: 210, damping: 27, mass: 1.05 } as const;
+
+/** Global motion boundary respecting prefers-reduced-motion automatically. */
+export function MotionRoot({ children }: { children: ReactNode }) {
+  return <MotionConfig reducedMotion="user">{children}</MotionConfig>;
+}
+
+/** Interruptible spring entrance wrapper (replaces CSS @keyframes reveals). */
+export function SpringIn({
+  children,
+  delay = 0,
+  y = 14,
+  scale = 1,
+  className = "",
+  style,
+}: {
+  children: ReactNode;
+  delay?: number;
+  y?: number;
+  scale?: number;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, y, scale }}
+      animate={{ opacity: 1, y: 0, scale: 1 }}
+      transition={{ ...SPRING_SOFT, delay }}
+      className={className}
+      style={style}
+    >
+      {children}
+    </motion.div>
+  );
+}
 
 /** Animates a number from 0 to `value` once, when it first scrolls into view. */
 export function useCountUp(value: number, duration = 900) {
@@ -54,13 +94,22 @@ export function CountUp({ value, suffix = "", className = "", duration }: { valu
   );
 }
 
-/** Smoothly expands/collapses its children (height + fade) without measuring. */
-export function Expand({ open, children }: { open: boolean; children: React.ReactNode }) {
+/** Smooth spring expand/collapse: turns around smoothly when toggled mid-flight and never blocks input. */
+export function Expand({ open, children }: { open: boolean; children: ReactNode }) {
   return (
-    <div className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out motion-reduce:transition-none ${open ? "grid-rows-[1fr] opacity-100" : "grid-rows-[0fr] opacity-0"}`} aria-hidden={!open}>
-      <div className="min-h-0 overflow-hidden">
-        <div inert={!open ? ("" as unknown as boolean) : undefined}>{children}</div>
-      </div>
-    </div>
+    <AnimatePresence initial={false}>
+      {open && (
+        <motion.div
+          key="expand"
+          initial={{ height: 0, opacity: 0 }}
+          animate={{ height: "auto", opacity: 1 }}
+          exit={{ height: 0, opacity: 0, transitionEnd: { pointerEvents: "none" } }}
+          transition={SPRING_UI}
+          style={{ overflow: "hidden" }}
+        >
+          {children}
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 }

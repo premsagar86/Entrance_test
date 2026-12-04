@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, Clock, MinusCircle, PartyPopper, XCircle } from "lucide-react";
-import { api, errorMessage } from "@/lib/client-api";
+import { motion } from "motion/react";
+import { api, errorMessage, peekApi } from "@/lib/client-api";
 import { Badge, Panel, Skeleton, formatDate } from "@/components/admin";
-import { CountUp } from "@/components/motion";
+import { CountUp, SPRING_SOFT, SPRING_UI, SpringIn } from "@/components/motion";
 import { ErrorText } from "@/components/ui";
 
 interface ReviewItem {
@@ -34,7 +35,7 @@ interface Result {
 const LETTERS = "ABCDEF";
 
 export function ResultView({ attemptId }: { attemptId: string }) {
-  const [data, setData] = useState<Result | null>(null);
+  const [data, setData] = useState<Result | null>(() => peekApi<Result>(`/api/student/attempts/${attemptId}/result`)?.data ?? null);
   const [error, setError] = useState("");
   const [drawn, setDrawn] = useState(false);
 
@@ -145,9 +146,9 @@ export function ResultView({ attemptId }: { attemptId: string }) {
               <span className="text-2xl text-slate-400"> / {data.totalMarks}</span>
             </p>
             {great && (
-              <p className="anim-pop mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-700 ring-1 ring-emerald-200">
+              <motion.p initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING_UI} className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-700 ring-1 ring-emerald-200">
                 <PartyPopper className="h-4 w-4" /> Great work!
-              </p>
+              </motion.p>
             )}
           </div>
           <dl className="grid grid-cols-3 gap-3 text-center text-sm">
@@ -164,7 +165,13 @@ export function ResultView({ attemptId }: { attemptId: string }) {
             {data.review.map((q, i) => {
               const ok = q.selectedOption !== null && q.selectedOption === q.correctOption;
               return (
-                <li key={q.id} className={`stg-i rounded-xl border p-4 ${q.selectedOption === null ? "border-slate-200" : ok ? "border-emerald-200 bg-emerald-50/30" : "border-red-200 bg-red-50/30"}`} style={{ "--i": Math.min(i, 10) } as CSSProperties}>
+                <motion.li
+                  key={q.id}
+                  initial={{ opacity: 0, y: 12 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ ...SPRING_SOFT, delay: Math.min(i, 10) * 0.03 }}
+                  className={`rounded-xl border p-4 ${q.selectedOption === null ? "border-slate-200" : ok ? "border-emerald-200 bg-emerald-50/30" : "border-red-200 bg-red-50/30"}`}
+                >
                   <div className="flex items-center gap-2 text-sm">
                     <span className="font-mono font-semibold text-slate-500">Q{i + 1}</span>
                     {q.selectedOption === null ? <Badge>Skipped</Badge> : ok ? <Badge tone="green">Correct</Badge> : <Badge tone="red">Wrong</Badge>}
@@ -186,7 +193,7 @@ export function ResultView({ attemptId }: { attemptId: string }) {
                     })}
                   </ul>
                   {q.explanation && <p className="mt-3 rounded-lg bg-white/80 px-3 py-2 text-sm text-slate-600">{q.explanation}</p>}
-                </li>
+                </motion.li>
               );
             })}
           </ol>
@@ -198,12 +205,12 @@ export function ResultView({ attemptId }: { attemptId: string }) {
 
 function Stat({ icon, label, value, tone, i }: { icon: React.ReactNode; label: string; value: number; tone: string; i: number }) {
   return (
-    <div className={`stg-i rounded-xl px-4 py-3 ${tone}`} style={{ "--i": i + 2 } as CSSProperties}>
+    <SpringIn delay={(i + 2) * 0.04} className={`rounded-xl px-4 py-3 ${tone}`}>
       <div className="flex justify-center">{icon}</div>
       <dd className="mt-1 font-mono text-xl font-bold text-slate-900">
         <CountUp value={value} />
       </dd>
       <dt className="text-xs text-slate-500">{label}</dt>
-    </div>
+    </SpringIn>
   );
 }

@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { CheckCircle2, Plus, Trash2 } from "lucide-react";
+import { motion } from "motion/react";
 import { api, errorMessage } from "@/lib/client-api";
-import { Badge, Button, ConfirmButton, FieldError, Textarea } from "@/components/admin";
+import { Badge, Button, FieldError, Textarea } from "@/components/admin";
+import { SPRING_UI } from "@/components/motion";
 import { useToast } from "@/components/Toast";
 import { ErrorText } from "@/components/ui";
 
@@ -20,11 +22,10 @@ export interface Question {
 
 const LETTERS = "ABCDEF";
 
-export function QuestionCard({ q, index, editable, onChanged }: { q: Question; index: number; editable: boolean; onChanged: () => void }) {
+export function QuestionCard({ q, index, editable, onChanged, onDelete }: { q: Question; index: number; editable: boolean; onChanged: () => void; onDelete?: (q: Question, index: number) => void }) {
   const toast = useToast();
   const [editing, setEditing] = useState(false);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
+  const [deleted, setDeleted] = useState(false);
   const [key, setKey] = useState<number | null>(q.correctOption);
   const [prevCorrect, setPrevCorrect] = useState<number | null>(q.correctOption);
   if (prevCorrect !== q.correctOption) {
@@ -35,13 +36,20 @@ export function QuestionCard({ q, index, editable, onChanged }: { q: Question; i
   const low = (q.confidence ?? 1) < 0.6;
   const brokenOptions = q.options.some((o) => !o.trim());
 
-  async function remove() {
-    setBusy(true);
-    const res = await api("DELETE", `/api/admin/questions/${q.id}`);
-    setBusy(false);
-    if (!res.ok) return setError(errorMessage(res));
-    toast(`Question ${index + 1} deleted.`);
-    onChanged();
+  function remove() {
+    if (onDelete) return onDelete(q, index);
+    setDeleted(true);
+    toast.undo({
+      text: `Question ${index + 1} deleted.`,
+      pendingKey: `question:${q.id}`,
+      onUndo: () => setDeleted(false),
+      onCommit: async () => {
+        const res = await api("DELETE", `/api/admin/questions/${q.id}`);
+        if (!res.ok) return { ok: false, error: errorMessage(res) };
+        onChanged();
+      },
+      beacon: { url: `/api/admin/questions/${q.id}`, method: "DELETE" },
+    });
   }
 
   async function setAnswer(i: number) {
@@ -56,6 +64,8 @@ export function QuestionCard({ q, index, editable, onChanged }: { q: Question; i
     toast(`Answer key saved for question ${index + 1}.`);
     onChanged();
   }
+
+  if (deleted) return null;
 
   if (editing) {
     return (
@@ -84,7 +94,9 @@ export function QuestionCard({ q, index, editable, onChanged }: { q: Question; i
         {editable && (
           <div className="flex gap-1">
             <Button small variant="ghost" onClick={() => setEditing(true)}>Edit</Button>
-            <ConfirmButton label={<Trash2 className="h-3.5 w-3.5" />} confirmLabel="Delete?" busy={busy} onConfirm={remove} />
+            <Button small variant="ghost" aria-label={`Delete question ${index + 1}`} onClick={remove} className="text-red-600 hover:bg-red-50 hover:text-red-700">
+              <Trash2 className="h-3.5 w-3.5" />
+            </Button>
           </div>
         )}
       </div>
@@ -98,7 +110,7 @@ export function QuestionCard({ q, index, editable, onChanged }: { q: Question; i
               <span className="font-semibold">{LETTERS[i]}.</span>
               <span className="text-left">{o || <em className="text-red-600">empty</em>}</span>
               {isKey ? (
-                <span className="anim-pop ml-auto inline-flex items-center gap-1 text-xs font-medium"><CheckCircle2 className="h-3.5 w-3.5" /> Correct</span>
+                <motion.span initial={{ scale: 0.85, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} transition={SPRING_UI} className="ml-auto inline-flex items-center gap-1 text-xs font-medium"><CheckCircle2 className="h-3.5 w-3.5" /> Correct</motion.span>
               ) : (
                 editable && <span className="ml-auto hidden text-xs font-medium text-brand-600 group-hover/opt:inline">Set as answer</span>
               )}
@@ -125,7 +137,6 @@ export function QuestionCard({ q, index, editable, onChanged }: { q: Question; i
         })}
       </ul>
       {q.explanation && <p className="mt-3 text-sm text-slate-500">Explanation: {q.explanation}</p>}
-      <div className="mt-2"><ErrorText message={error} /></div>
     </div>
   );
 }
@@ -188,7 +199,7 @@ export function QuestionForm({ testId, initial, title, onSaved, onCancel }: { te
                 onClick={() => setCorrect(correct === i ? null : i)}
                 className={`press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${correct === i ? "bg-emerald-500 text-white shadow-sm" : "border border-slate-300 bg-white text-slate-600 hover:border-brand-300 hover:text-brand-700"}`}
               >
-                {correct === i ? <><CheckCircle2 className="anim-pop h-3.5 w-3.5" /> Correct answer</> : "Set as answer"}
+                {correct === i ? <><CheckCircle2 className="h-3.5 w-3.5" /> Correct answer</> : "Set as answer"}
               </button>
               {options.length > 2 && <Button type="button" small variant="ghost" onClick={() => removeOpt(i)} aria-label="Remove option"><Trash2 className="h-3.5 w-3.5" /></Button>}
             </div>

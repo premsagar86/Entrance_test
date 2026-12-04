@@ -1,4 +1,6 @@
-/** A template remounts on every navigation, so each admin page animates in. */
+import { SpringIn } from "@/components/motion";
+
+/** Remounts on navigation so each admin page springs in cleanly without blocking input. */
 export default function PanelTemplate({ children }: { children: React.ReactNode }) {
-  return <div className="app-in">{children}</div>;
+  return <SpringIn>{children}</SpringIn>;
 }

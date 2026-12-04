@@ -2,6 +2,8 @@
 
 import { useRef, useState, type ClipboardEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
 import { AlertCircle, CheckCircle2, Eye, EyeOff, GraduationCap, Loader2, type LucideIcon } from "lucide-react";
+import { motion } from "motion/react";
+import { SPRING_UI } from "@/components/motion";
 
 export function Logo({ light = false }: { light?: boolean }) {
   return (
@@ -80,11 +82,13 @@ export function Segmented<T extends string>({ value, onChange, options }: { valu
   const index = Math.max(0, options.findIndex((o) => o.value === value));
   return (
     <div role="tablist" className="relative grid grid-flow-col auto-cols-fr rounded-lg bg-slate-100 p-1 text-sm">
-      {/* sliding pill behind the active option */}
-      <span
+      {/* spring sliding pill behind the active option */}
+      <motion.span
         aria-hidden
-        className="absolute inset-y-1 left-1 rounded-md bg-white shadow-sm transition-transform duration-300 ease-out motion-reduce:transition-none"
-        style={{ width: `calc((100% - 0.5rem) / ${options.length})`, transform: `translateX(${index * 100}%)` }}
+        animate={{ x: `${index * 100}%` }}
+        transition={SPRING_UI}
+        className="absolute inset-y-1 left-1 rounded-md bg-white shadow-sm"
+        style={{ width: `calc((100% - 0.5rem) / ${options.length})` }}
       />
       {options.map((o) => (
         <button

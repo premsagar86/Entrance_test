@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2, ChevronDown, FileText, FileUp, Sparkles } from "lucide-react";
-import { api, errorMessage, uploadFile } from "@/lib/client-api";
-import { Badge, Button, ConfirmButton, Empty, PageHeader, Panel, SkeletonRows, formatDate } from "@/components/admin";
+import { CheckCircle2, ChevronDown, FileText, FileUp, Sparkles, Trash2 } from "lucide-react";
+import { motion } from "motion/react";
+import { api, errorMessage, peekApi, prefetchApi, uploadFile } from "@/lib/client-api";
+import { Badge, Button, Empty, PageHeader, Panel, SkeletonRows, formatDate } from "@/components/admin";
+import { SPRING_UI, SpringIn } from "@/components/motion";
 import { useToast } from "@/components/Toast";
 import { ErrorText } from "@/components/ui";
 
@@ -30,8 +32,8 @@ const STATUS_TONE = { UPLOADED: "gray", PARSING: "amber", PARSED: "green", FAILE
 export default function DocumentsPage() {
   const input = useRef<HTMLInputElement>(null);
   const toast = useToast();
-  const [docs, setDocs] = useState<Doc[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [docs, setDocs] = useState<Doc[]>(() => peekApi<{ items: Doc[] }>("/api/admin/documents")?.data.items ?? []);
+  const [loading, setLoading] = useState(() => !peekApi("/api/admin/documents"));
   const [busy, setBusy] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [error, setError] = useState("");
@@ -70,11 +72,25 @@ export default function DocumentsPage() {
     toast(`Found ${res.data.questions} question${res.data.questions === 1 ? "" : "s"} in ${file.name}.`);
   }
 
-  async function remove(id: string) {
-    const res = await api("DELETE", `/api/admin/documents/${id}`);
-    if (!res.ok) return toast(errorMessage(res), "error");
-    toast("Document deleted.");
-    load();
+  function remove(doc: Doc) {
+    const idx = docs.findIndex((d) => d.id === doc.id);
+    setDocs((prev) => prev.filter((d) => d.id !== doc.id));
+    toast.undo({
+      text: `Deleted "${doc.filename}".`,
+      pendingKey: `doc:${doc.id}`,
+      onUndo: () =>
+        setDocs((prev) => {
+          if (prev.some((d) => d.id === doc.id)) return prev;
+          const next = prev.slice();
+          next.splice(idx < 0 ? next.length : Math.min(idx, next.length), 0, doc);
+          return next;
+        }),
+      onCommit: async () => {
+        const res = await api("DELETE", `/api/admin/documents/${doc.id}`);
+        if (!res.ok) return { ok: false, error: errorMessage(res) };
+      },
+      beacon: { url: `/api/admin/documents/${doc.id}`, method: "DELETE" },
+    });
   }
 
   return (
@@ -92,7 +108,9 @@ export default function DocumentsPage() {
             e.target.value = "";
           }}
         />
-        <div
+        <motion.div
+          animate={{ scale: dragging ? 1.01 : 1 }}
+          transition={SPRING_UI}
           onDragOver={(e) => {
             e.preventDefault();
             setDragging(true);
@@ -103,8 +121,8 @@ export default function DocumentsPage() {
             setDragging(false);
             handle(e.dataTransfer.files?.[0]);
           }}
-          className={`relative overflow-hidden rounded-2xl border-2 border-dashed px-6 py-12 text-center transition duration-300 ${
-            dragging ? "dz-drag scale-[1.01] border-brand-500 bg-brand-50" : "border-slate-300 bg-gradient-to-b from-white to-slate-50 hover:border-brand-300"
+          className={`relative overflow-hidden rounded-2xl border-2 border-dashed px-6 py-12 text-center transition-colors duration-200 ${
+            dragging ? "border-brand-500 bg-brand-50 ring-4 ring-brand-100" : "border-slate-300 bg-gradient-to-b from-white to-slate-50 hover:border-brand-300"
           }`}
         >
           <span className={`mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-600 to-cyan-500 text-white shadow-[0_12px_28px_-10px_rgba(37,99,235,0.8)] ${busy ? "" : dragging ? "" : "lp-float"}`}>
@@ -119,12 +137,12 @@ export default function DocumentsPage() {
               Choose file
             </Button>
           )}
-        </div>
+        </motion.div>
 
         <div className="mt-4 space-y-3">
           <ErrorText message={error} />
           {result && (
-            <div className="slide-down rounded-xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-4 text-sm text-emerald-900">
+            <SpringIn className="rounded-xl border border-emerald-200 bg-gradient-to-br from-emerald-50 to-white p-4 text-sm text-emerald-900">
               <p className="flex items-center gap-2 font-semibold">
                 <CheckCircle2 className="h-5 w-5 text-emerald-500" />
                 Found {result.questions} question{result.questions === 1 ? "" : "s"} {result.method === "ai" ? "(AI-assisted, please review carefully)" : ""}.
@@ -138,14 +156,14 @@ export default function DocumentsPage() {
               <Link href={`/admin/tests/${result.testId}`} className="press mt-3 inline-flex h-9 items-center rounded-lg bg-emerald-600 px-4 text-sm font-medium text-white hover:bg-emerald-700">
                 Review questions
               </Link>
-            </div>
+            </SpringIn>
           )}
         </div>
         <details className="group mt-4 text-sm text-slate-500">
           <summary className="flex cursor-pointer list-none items-center gap-1.5 font-medium text-slate-600 [&::-webkit-details-marker]:hidden">
             <ChevronDown className="h-4 w-4 transition-transform group-open:rotate-180" /> Supported layout
           </summary>
-          <pre className="slide-down mt-2 overflow-x-auto rounded-lg bg-slate-100 p-3 text-xs">{`1. What is 2 + 2?
+          <pre className="mt-2 overflow-x-auto rounded-lg bg-slate-100 p-3 text-xs">{`1. What is 2 + 2?
 A) 3
 B) 4
 C) 5
@@ -174,10 +192,10 @@ Explanation: Basic addition.`}</pre>
                 </tr>
               </thead>
               <tbody>
-                {docs.map((d, i) => {
+                {docs.map((d) => {
                   const t = d.tests[0];
                   return (
-                    <tr key={d.id} style={{ "--i": Math.min(i, 12) } as CSSProperties}>
+                    <tr key={d.id}>
                       <td className="max-w-[260px]">
                         <div className="flex items-center gap-2.5">
                           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600"><FileText className="h-4 w-4" /></span>
@@ -189,8 +207,25 @@ Explanation: Basic addition.`}</pre>
                       <td className="text-slate-500">{formatDate(d.createdAt)}</td>
                       <td className="text-right">
                         <div className="inline-flex items-center gap-3">
-                          {t && <Link href={`/admin/tests/${t.id}`} className="font-medium text-brand-600 hover:underline">Review</Link>}
-                          <ConfirmButton label="Delete" confirmLabel="Confirm delete" onConfirm={() => remove(d.id)} />
+                          {t && (
+                            <Link
+                              href={`/admin/tests/${t.id}`}
+                              onMouseEnter={() => {
+                                prefetchApi(`/api/admin/tests/${t.id}`);
+                                prefetchApi(`/api/admin/tests/${t.id}/questions`);
+                              }}
+                              onFocus={() => {
+                                prefetchApi(`/api/admin/tests/${t.id}`);
+                                prefetchApi(`/api/admin/tests/${t.id}/questions`);
+                              }}
+                              className="font-medium text-brand-600 hover:underline"
+                            >
+                              Review
+                            </Link>
+                          )}
+                          <Button small variant="ghost" onClick={() => remove(d)} className="text-red-600 hover:bg-red-50 hover:text-red-700">
+                            <Trash2 className="h-3.5 w-3.5" /> Delete
+                          </Button>
                         </div>
                       </td>
                     </tr>

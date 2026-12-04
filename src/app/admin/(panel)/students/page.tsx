@@ -1,10 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
-import { Download, GraduationCap, Pencil, Plus, Search, Upload, X } from "lucide-react";
-import { api, errorMessage, postText } from "@/lib/client-api";
-import { Avatar, Badge, Button, ConfirmButton, Empty, FieldError, PageHeader, Panel, SkeletonRows, formatDate } from "@/components/admin";
-import { Expand } from "@/components/motion";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Download, GraduationCap, Pencil, Plus, Search, Trash2, Upload, X } from "lucide-react";
+import { api, errorMessage, peekApi, postText } from "@/lib/client-api";
+import { Avatar, Badge, Button, Empty, FieldError, PageHeader, Panel, SkeletonRows, formatDate } from "@/components/admin";
+import { Expand, SpringIn } from "@/components/motion";
 import { useToast } from "@/components/Toast";
 import { ErrorText, Field, InfoText } from "@/components/ui";
 
@@ -37,12 +37,12 @@ function validate(f: { email: string; name: string; dob: string; rollNo: string 
 }
 
 export default function StudentsPage() {
-  const [items, setItems] = useState<Student[]>([]);
-  const [total, setTotal] = useState(0);
+  const [items, setItems] = useState<Student[]>(() => peekApi<{ items: Student[]; total: number }>("/api/admin/students?page=1&q=")?.data.items ?? []);
+  const [total, setTotal] = useState(() => peekApi<{ items: Student[]; total: number }>("/api/admin/students?page=1&q=")?.data.total ?? 0);
   const [page, setPage] = useState(1);
   const [q, setQ] = useState("");
   const [query, setQuery] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !peekApi("/api/admin/students?page=1&q="));
   const [error, setError] = useState("");
   const [formTarget, setFormTarget] = useState<Student | "new" | null>(null);
   const toast = useToast();
@@ -79,11 +79,29 @@ export default function StudentsPage() {
     return () => clearTimeout(t);
   }, [q]);
 
-  async function remove(id: string) {
-    const res = await api("DELETE", `/api/admin/students/${id}`);
-    if (!res.ok) return toast(errorMessage(res), "error");
-    toast("Student deleted.");
-    load();
+  function remove(student: Student) {
+    const idx = items.findIndex((x) => x.id === student.id);
+    setItems((prev) => prev.filter((x) => x.id !== student.id));
+    setTotal((t) => Math.max(0, t - 1));
+    if (formTarget && formTarget !== "new" && formTarget.id === student.id) setFormTarget(null);
+    toast.undo({
+      text: `Deleted ${student.name}.`,
+      pendingKey: `student:${student.id}`,
+      onUndo: () => {
+        setItems((prev) => {
+          if (prev.some((x) => x.id === student.id)) return prev;
+          const next = prev.slice();
+          next.splice(idx < 0 ? next.length : Math.min(idx, next.length), 0, student);
+          return next;
+        });
+        setTotal((t) => t + 1);
+      },
+      onCommit: async () => {
+        const res = await api("DELETE", `/api/admin/students/${student.id}`);
+        if (!res.ok) return { ok: false, error: errorMessage(res) };
+      },
+      beacon: { url: `/api/admin/students/${student.id}`, method: "DELETE" },
+    });
   }
 
   const pages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -123,7 +141,7 @@ export default function StudentsPage() {
           <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
           <input className="input-base pl-10 pr-9" placeholder="Search name, email or roll no" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search students" />
           {q && (
-            <button onClick={() => setQ("")} aria-label="Clear search" className="modal-enter absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
+            <button onClick={() => setQ("")} aria-label="Clear search" className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600">
               <X className="h-3.5 w-3.5" />
             </button>
           )}
@@ -150,8 +168,8 @@ export default function StudentsPage() {
                 </tr>
               </thead>
               <tbody>
-                {items.map((s, i) => (
-                  <tr key={s.id} className="group" style={{ "--i": Math.min(i, 12) } as CSSProperties}>
+                {items.map((s) => (
+                  <tr key={s.id} className="group">
                     <td>
                       <div className="flex items-center gap-3">
                         <Avatar name={s.name} />
@@ -169,7 +187,9 @@ export default function StudentsPage() {
                         <Button small variant="ghost" onClick={() => setFormTarget(s)}>
                           <Pencil className="h-3.5 w-3.5" /> Edit
                         </Button>
-                        <ConfirmButton label="Delete" confirmLabel="Confirm delete" onConfirm={() => remove(s.id)} />
+                        <Button small variant="ghost" onClick={() => remove(s)} className="text-red-600 hover:bg-red-50 hover:text-red-700">
+                          <Trash2 className="h-3.5 w-3.5" /> Delete
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -330,7 +350,7 @@ function ImportPanel({ onDone }: { onDone: () => void }) {
         {result && (() => {
           const rejected = result.rejected ?? result.errors.length;
           return (
-            <div className="slide-down space-y-3">
+            <SpringIn className="space-y-3">
               <InfoText message={`${result.created} added, ${result.skippedExisting} already existed${rejected ? `, ${rejected} rows rejected` : ""}.`} />
               {result.errors.length > 0 && (
                 <ul className="max-h-40 overflow-y-auto rounded-lg bg-slate-100 p-3 text-xs text-slate-600">
@@ -344,7 +364,7 @@ function ImportPanel({ onDone }: { onDone: () => void }) {
                   ))}
                 </ul>
               )}
-            </div>
+            </SpringIn>
           );
         })()}
       </div>

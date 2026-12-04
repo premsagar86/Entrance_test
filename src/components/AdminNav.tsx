@@ -2,9 +2,13 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { BookOpen, ChevronLeft, FileUp, GraduationCap, HelpCircle, LayoutDashboard, Megaphone, Menu, Trophy, User, Users, X, type LucideIcon } from "lucide-react";
+import { usePathname, useRouter } from "next/navigation";
+import { BookOpen, ChevronLeft, Compass, FileUp, GraduationCap, HelpCircle, Home, LayoutDashboard, Megaphone, Menu, Trophy, User, Users, X, type LucideIcon } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { prefetchApi } from "@/lib/client-api";
+import { HoverMenu, HoverMenuItem } from "@/components/HoverMenu";
 import { LogoutButton } from "@/components/LogoutButton";
+import { SPRING_SOFT, SPRING_UI } from "@/components/motion";
 
 export interface NavItem {
   href: string;
@@ -47,11 +51,27 @@ export function StudentSidebar({ name, children }: { name: string; children: Rea
   );
 }
 
+const ROUTE_API_PREFETCH: Record<string, string[]> = {
+  "/admin/students": ["/api/admin/students?page=1&q="],
+  "/admin/documents": ["/api/admin/documents"],
+  "/admin/tests": ["/api/admin/tests"],
+  "/admin/announcements": ["/api/admin/announcements"],
+  "/dashboard": ["/api/student/tests", "/api/announcements"],
+  "/results": ["/api/student/results", "/api/announcements"],
+  "/announcements": ["/api/announcements?all=1"],
+};
+
 /** Full-height sidebar (collapsible on desktop, drawer on mobile) wrapping the page content. */
 function PortalSidebar({ name: adminName, role, panelLabel, logoutTo, items, children }: { name: string; role: string; panelLabel: string; logoutTo: string; items: NavItem[]; children: ReactNode }) {
   const path = usePathname();
+  const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [open, setOpen] = useState(false);
+
+  const warmRoute = (href: string) => {
+    router.prefetch(href);
+    for (const url of ROUTE_API_PREFETCH[href] ?? []) prefetchApi(url);
+  };
 
   useEffect(() => {
     try {
@@ -76,9 +96,10 @@ function PortalSidebar({ name: adminName, role, panelLabel, logoutTo, items, chi
           <Link
             key={href}
             href={href}
-            prefetch={false}
             title={label}
             aria-current={active ? "page" : undefined}
+            onMouseEnter={() => warmRoute(href)}
+            onFocus={() => warmRoute(href)}
             className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${compact ? "justify-center" : ""} ${
               active ? "bg-brand-50 text-brand-600" : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
             }`}
@@ -109,6 +130,51 @@ function PortalSidebar({ name: adminName, role, panelLabel, logoutTo, items, chi
     </div>
   );
 
+  const isAdmin = role === "Administrator";
+  const quickMenu = (compact: boolean) => (
+    <div className="border-t border-slate-100 px-3 py-2">
+      <HoverMenu
+        label="Quick menu"
+        icon={Compass}
+        compact={compact}
+        placement="right-end"
+        title="Quick menu"
+        className={`flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-50 hover:text-slate-900 ${
+          compact ? "justify-center" : "justify-between"
+        }`}
+      >
+        {isAdmin ? (
+          <>
+            <HoverMenu label="Manage" icon={LayoutDashboard}>
+              <HoverMenuItem label="Dashboard" href="/admin" icon={LayoutDashboard} />
+              <HoverMenuItem label="Students" href="/admin/students" icon={Users} />
+              <HoverMenuItem label="Documents" href="/admin/documents" icon={FileUp} />
+              <HoverMenuItem label="Tests" href="/admin/tests" icon={BookOpen} />
+              <HoverMenuItem label="Announcements" href="/admin/announcements" icon={Megaphone} />
+            </HoverMenu>
+            <HoverMenu label="Shortcuts" icon={BookOpen}>
+              <HoverMenuItem label="Upload question paper" href="/admin/documents" icon={FileUp} />
+              <HoverMenuItem label="Create or edit tests" href="/admin/tests" icon={BookOpen} />
+              <HoverMenuItem label="Manage student roster" href="/admin/students" icon={Users} />
+              <HoverMenuItem label="Publish announcement" href="/admin/announcements" icon={Megaphone} />
+            </HoverMenu>
+          </>
+        ) : (
+          <HoverMenu label="Portal" icon={LayoutDashboard}>
+            <HoverMenuItem label="Dashboard" href="/dashboard" icon={LayoutDashboard} />
+            <HoverMenuItem label="My Results" href="/results" icon={Trophy} />
+            <HoverMenuItem label="Announcements" href="/announcements" icon={Megaphone} />
+            <HoverMenuItem label="Profile" href="/profile" icon={User} />
+          </HoverMenu>
+        )}
+        <HoverMenu label="Resources" icon={HelpCircle}>
+          <HoverMenuItem label="Help & guides" href="/help" icon={HelpCircle} />
+          <HoverMenuItem label="Landing page" href="/" icon={Home} />
+        </HoverMenu>
+      </HoverMenu>
+    </div>
+  );
+
   const footer = (compact: boolean) => (
     <div className="border-t border-slate-100 p-3">
       {!compact && (
@@ -129,20 +195,26 @@ function PortalSidebar({ name: adminName, role, panelLabel, logoutTo, items, chi
   return (
     <div className="min-h-screen bg-app">
       {/* Desktop sidebar */}
-      <aside
-        className={`fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-slate-200 bg-white transition-[width] duration-200 lg:flex ${collapsed ? "w-[76px]" : "w-[260px]"}`}
+      <motion.aside
+        initial={false}
+        animate={{ width: collapsed ? 76 : 260 }}
+        transition={SPRING_SOFT}
+        className="fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-slate-200 bg-white lg:flex"
       >
         {brand(collapsed)}
         {nav(collapsed)}
+        {quickMenu(collapsed)}
         {footer(collapsed)}
         <button
           onClick={toggle}
           aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
           className="absolute -right-3.5 top-8 flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-brand-600 shadow-sm transition hover:bg-brand-50"
         >
-          <ChevronLeft className={`h-4 w-4 transition-transform ${collapsed ? "rotate-180" : ""}`} />
+          <motion.span animate={{ rotate: collapsed ? 180 : 0 }} transition={SPRING_UI} className="inline-flex">
+            <ChevronLeft className="h-4 w-4" />
+          </motion.span>
         </button>
-      </aside>
+      </motion.aside>
 
       {/* Mobile top bar + drawer */}
       <header className="sticky top-0 z-20 flex h-14 items-center justify-between border-b border-slate-200 bg-white/90 px-4 backdrop-blur lg:hidden">
@@ -153,19 +225,36 @@ function PortalSidebar({ name: adminName, role, panelLabel, logoutTo, items, chi
           <Menu className="h-5 w-5" />
         </button>
       </header>
-      {open && (
-        <div className="fixed inset-0 z-40 lg:hidden">
-          <div className="absolute inset-0 bg-slate-900/40" onClick={() => setOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 flex w-[270px] flex-col bg-white shadow-xl">
-            <button onClick={() => setOpen(false)} aria-label="Close menu" className="absolute right-3 top-4 rounded-lg p-2 text-slate-500 hover:bg-slate-100">
-              <X className="h-5 w-5" />
-            </button>
-            {brand(false)}
-            {nav(false)}
-            {footer(false)}
-          </aside>
-        </div>
-      )}
+      <AnimatePresence>
+        {open && (
+          <div className="fixed inset-0 z-40 lg:hidden">
+            <motion.div
+              aria-hidden
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0, pointerEvents: "none" }}
+              transition={{ duration: 0.18, ease: "easeOut" }}
+              className="absolute inset-0 bg-slate-900/40"
+              onClick={() => setOpen(false)}
+            />
+            <motion.aside
+              initial={{ x: "-100%" }}
+              animate={{ x: 0 }}
+              exit={{ x: "-100%", pointerEvents: "none" }}
+              transition={SPRING_SOFT}
+              className="absolute inset-y-0 left-0 flex w-[270px] flex-col bg-white shadow-xl"
+            >
+              <button onClick={() => setOpen(false)} aria-label="Close menu" className="absolute right-3 top-4 rounded-lg p-2 text-slate-500 hover:bg-slate-100">
+                <X className="h-5 w-5" />
+              </button>
+              {brand(false)}
+              {nav(false)}
+              {quickMenu(false)}
+              {footer(false)}
+            </motion.aside>
+          </div>
+        )}
+      </AnimatePresence>
 
       <div className={`transition-[padding] duration-200 ${collapsed ? "lg:pl-[76px]" : "lg:pl-[260px]"}`}>{children}</div>
     </div>

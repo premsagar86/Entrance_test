@@ -4,11 +4,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertTriangle, Bookmark, CheckCircle2, Check, ChevronLeft, ChevronRight, Clock, CloudOff, Loader2, Send } from "lucide-react";
-import { api, errorMessage, type ApiResult } from "@/lib/client-api";
+import { AnimatePresence, motion } from "motion/react";
+import { api, errorMessage, peekApi, type ApiResult } from "@/lib/client-api";
 import type { EventType } from "@/lib/attempt-events";
 import { clearPendingAnswers, mergeRecoveredAnswers, readPendingAnswers, writePendingAnswers } from "@/lib/pending-answers";
 import { Button, Spinner } from "@/components/admin";
 import { Modal } from "@/components/Modal";
+import { SPRING_SOFT, SPRING_UI, SpringIn } from "@/components/motion";
 import { ErrorText, Logo } from "@/components/ui";
 
 interface TestInfo {
@@ -99,7 +101,31 @@ export function TestRunner({ testId }: { testId: string }) {
 
   // ---- load test info (decides which screen to show) ----
   useEffect(() => {
+    let handledCached = false;
+    const applyTest = (t: TestInfo) => {
+      setInfo(t);
+      if ((t.state === "submitted" || t.state === "expired") && t.attemptId) {
+        router.replace(`/result/${t.attemptId}`);
+        return true;
+      }
+      if (t.state === "in_progress") {
+        void begin();
+        return true;
+      }
+      setPhase(t.state === "open" ? "intro" : "blocked");
+      if (t.state === "upcoming") setError("This test has not opened yet.");
+      if (t.state === "closed") setError("This test is closed.");
+      return false;
+    };
+
+    const cached = peekApi<{ items: TestInfo[] }>("/api/student/tests");
+    const cachedMatch = cached?.data.items.find((x) => x.id === testId);
+    if (cachedMatch) {
+      handledCached = applyTest(cachedMatch);
+    }
+
     withRetry(() => api<{ items: TestInfo[] }>("GET", "/api/student/tests")).then((res) => {
+      if (handledCached) return;
       if (!res.ok) {
         setError(errorMessage(res));
         return setPhase("blocked");
@@ -109,12 +135,7 @@ export function TestRunner({ testId }: { testId: string }) {
         setError("This test was not found, or it has not been assigned to you.");
         return setPhase("blocked");
       }
-      setInfo(t);
-      if ((t.state === "submitted" || t.state === "expired") && t.attemptId) return router.replace(`/result/${t.attemptId}`);
-      if (t.state === "in_progress") return void begin();
-      setPhase(t.state === "open" ? "intro" : "blocked");
-      if (t.state === "upcoming") setError("This test has not opened yet.");
-      if (t.state === "closed") setError("This test is closed.");
+      applyTest(t);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [testId]);
@@ -122,8 +143,8 @@ export function TestRunner({ testId }: { testId: string }) {
   async function begin(jitter = false) {
     setPhase("starting");
     setError("");
-    // Spread the start burst: everyone pressing Start together would hit the server in the same second.
-    if (jitter) await sleep(Math.random() * 3000);
+    // Short start-burst spread without a multi-second stall on click.
+    if (jitter) await sleep(Math.random() * 400);
     const res = await withRetry(() => api<StartResponse>("POST", `/api/student/tests/${testId}/start`));
     if (!res.ok) {
       const finished = (res.data as { finished?: boolean; attemptId?: string }).finished;
@@ -337,8 +358,8 @@ export function TestRunner({ testId }: { testId: string }) {
           <Logo />
           <h1 className="mt-6 text-2xl font-semibold tracking-tight">{info.title}</h1>
           <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
-            <div className="stg-i rounded-xl bg-gradient-to-br from-brand-50 to-white p-3 ring-1 ring-brand-100" style={{ "--i": 1 } as React.CSSProperties}><dt className="text-slate-500">Duration</dt><dd className="mt-0.5 font-mono text-lg font-bold">{info.durationMin} min</dd></div>
-            <div className="stg-i rounded-xl bg-gradient-to-br from-cyan-50 to-white p-3 ring-1 ring-cyan-100" style={{ "--i": 2 } as React.CSSProperties}><dt className="text-slate-500">Questions</dt><dd className="mt-0.5 font-mono text-lg font-bold">{info.questionCount}</dd></div>
+            <SpringIn delay={0.04} className="rounded-xl bg-gradient-to-br from-brand-50 to-white p-3 ring-1 ring-brand-100"><dt className="text-slate-500">Duration</dt><dd className="mt-0.5 font-mono text-lg font-bold">{info.durationMin} min</dd></SpringIn>
+            <SpringIn delay={0.08} className="rounded-xl bg-gradient-to-br from-cyan-50 to-white p-3 ring-1 ring-cyan-100"><dt className="text-slate-500">Questions</dt><dd className="mt-0.5 font-mono text-lg font-bold">{info.questionCount}</dd></SpringIn>
           </dl>
           <h2 className="mt-6 text-sm font-semibold">Before you begin</h2>
           <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-slate-600">
@@ -382,16 +403,31 @@ export function TestRunner({ testId }: { testId: string }) {
         <div className="h-1 bg-slate-100"><div className="h-full rounded-r-full bg-gradient-to-r from-brand-600 to-cyan-400 shadow-[0_0_10px_rgba(34,211,238,0.7)] transition-all duration-500 ease-out" style={{ width: `${(answered / questions.length) * 100}%` }} /></div>
       </header>
 
-      {warn && (
-        <div role="status" className={`slide-down px-4 py-2 text-center text-sm font-medium ${low ? "bg-red-600 text-white" : "bg-amber-400 text-amber-950"}`}>
-          <AlertTriangle className="mr-1.5 inline h-4 w-4" />
-          {low ? "Less than 5 minutes left. The test will submit automatically at zero." : "Less than 15 minutes left."}
-        </div>
-      )}
+      <AnimatePresence>
+        {warn && (
+          <motion.div
+            initial={{ opacity: 0, y: -10 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -10, pointerEvents: "none" }}
+            transition={SPRING_UI}
+            role="status"
+            className={`px-4 py-2 text-center text-sm font-medium ${low ? "bg-red-600 text-white" : "bg-amber-400 text-amber-950"}`}
+          >
+            <AlertTriangle className="mr-1.5 inline h-4 w-4" />
+            {low ? "Less than 5 minutes left. The test will submit automatically at zero." : "Less than 15 minutes left."}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <div className="mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[1fr_300px]">
         <main>
-          <div key={q.id} className="app-in rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_6px_30px_-12px_rgba(37,99,235,0.25)] sm:p-7">
+          <motion.div
+            key={q.id}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={SPRING_SOFT}
+            className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_6px_30px_-12px_rgba(37,99,235,0.25)] sm:p-7"
+          >
             <div className="flex items-center justify-between text-sm text-slate-500">
               <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-brand-600">Question {current + 1} of {questions.length}</span>
               <span>{q.marks} mark{q.marks > 1 ? "s" : ""}</span>
@@ -407,10 +443,9 @@ export function TestRunner({ testId }: { testId: string }) {
                     role="radio"
                     aria-checked={on}
                     onClick={() => choose(q.id, i)}
-                    className={`press stg-i flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${on ? "border-brand-600 bg-gradient-to-r from-brand-50 to-cyan-50/60 shadow-[0_6px_20px_-10px_rgba(37,99,235,0.6)]" : "border-slate-300 hover:-translate-y-px hover:border-brand-300 hover:bg-slate-50"}`}
-                    style={{ "--i": i } as React.CSSProperties}
+                    className={`press flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${on ? "border-brand-600 bg-gradient-to-r from-brand-50 to-cyan-50/60 shadow-[0_6px_20px_-10px_rgba(37,99,235,0.6)]" : "border-slate-300 hover:-translate-y-px hover:border-brand-300 hover:bg-slate-50"}`}
                   >
-                    <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors ${on ? "bg-gradient-to-br from-brand-600 to-cyan-500 text-white" : "bg-slate-100 text-slate-600"}`}>{on ? <Check className="anim-pop h-3.5 w-3.5" /> : LETTERS[i]}</span>
+                    <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors ${on ? "bg-gradient-to-br from-brand-600 to-cyan-500 text-white" : "bg-slate-100 text-slate-600"}`}>{on ? <Check className="h-3.5 w-3.5" /> : LETTERS[i]}</span>
                     <span className="pt-0.5">{o}</span>
                   </button>
                 );
@@ -422,7 +457,7 @@ export function TestRunner({ testId }: { testId: string }) {
                 <Bookmark className={`h-3.5 w-3.5 ${marked.has(q.id) ? "fill-amber-400 text-amber-500" : ""}`} /> {marked.has(q.id) ? "Unmark review" : "Mark for review"}
               </Button>
             </div>
-          </div>
+          </motion.div>
 
           <div className="mt-4 flex items-center justify-between">
             <Button disabled={current === 0} onClick={() => setCurrent((c) => c - 1)}><ChevronLeft className="h-4 w-4" /> Previous</Button>
@@ -449,7 +484,17 @@ export function TestRunner({ testId }: { testId: string }) {
                     className={`press relative h-9 rounded-lg text-sm font-medium transition-all duration-200 hover:scale-110 ${done ? "bg-gradient-to-br from-brand-600 to-cyan-500 text-white shadow-sm" : "bg-slate-100 text-slate-700 hover:bg-slate-200"} ${i === current ? "scale-105 ring-2 ring-brand-500 ring-offset-2 ring-offset-white" : ""}`}
                   >
                     {i + 1}
-                    {marked.has(x.id) && <span className="anim-pop absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-amber-400" />}
+                    <AnimatePresence>
+                      {marked.has(x.id) && (
+                        <motion.span
+                          initial={{ scale: 0 }}
+                          animate={{ scale: 1 }}
+                          exit={{ scale: 0, pointerEvents: "none" }}
+                          transition={SPRING_UI}
+                          className="absolute -right-1 -top-1 h-2.5 w-2.5 rounded-full bg-amber-400"
+                        />
+                      )}
+                    </AnimatePresence>
                   </button>
                 );
               })}
@@ -483,7 +528,7 @@ export function TestRunner({ testId }: { testId: string }) {
 }
 
 function Centered({ children }: { children: React.ReactNode }) {
-  return <div className="flex min-h-screen items-center justify-center bg-app p-4"><div className="app-in w-full flex justify-center">{children}</div></div>;
+  return <div className="flex min-h-screen items-center justify-center bg-app p-4"><SpringIn className="w-full flex justify-center">{children}</SpringIn></div>;
 }
 
 function SaveBadge({ state }: { state: SaveState }) {

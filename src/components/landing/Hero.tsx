@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowRight, CheckCircle2, Clock, Save, Zap } from "lucide-react";
+import { SpringIn } from "@/components/motion";
 import type { Viewer } from "@/components/landing/Navbar";
 
 export function Hero({ viewer }: { viewer: Viewer }) {
@@ -7,17 +8,23 @@ export function Hero({ viewer }: { viewer: Viewer }) {
     <section className="relative overflow-hidden">
       <div className="mx-auto grid max-w-6xl items-center gap-12 px-4 pb-20 pt-10 sm:px-6 lg:grid-cols-[1.05fr_1fr] lg:pb-28 lg:pt-16">
         <div>
-          <p className="lp-in inline-flex items-center gap-2 rounded-full border border-brand-200 bg-white/70 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-brand-600 backdrop-blur">
-            <span className="h-1.5 w-1.5 rounded-full bg-cyan-500" /> Online aptitude testing
-          </p>
-          <h1 className="lp-in mt-5 text-4xl font-extrabold leading-[1.08] tracking-tight text-slate-900 sm:text-5xl lg:text-[3.4rem]" style={{ "--d": "80ms" } as React.CSSProperties}>
-            Run fair, timed aptitude tests, and see results{" "}
-            <span className="bg-gradient-to-r from-brand-600 to-cyan-500 bg-clip-text text-transparent">the moment they finish.</span>
-          </h1>
-          <p className="lp-in mt-5 max-w-xl text-lg leading-relaxed text-slate-600" style={{ "--d": "160ms" } as React.CSSProperties}>
-            Upload a question paper, publish a test, and let students sit it on any device. The timer is enforced by the server, answers autosave, and scoring is instant.
-          </p>
-          <div className="lp-in mt-8 flex flex-wrap gap-3" style={{ "--d": "240ms" } as React.CSSProperties}>
+          <SpringIn y={18}>
+            <p className="inline-flex items-center gap-2 rounded-full border border-brand-200 bg-white/70 px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-brand-600 backdrop-blur">
+              <span className="h-1.5 w-1.5 rounded-full bg-cyan-500" /> Online aptitude testing
+            </p>
+          </SpringIn>
+          <SpringIn y={20} delay={0.06}>
+            <h1 className="mt-5 text-4xl font-extrabold leading-[1.08] tracking-tight text-slate-900 sm:text-5xl lg:text-[3.4rem]">
+              Run fair, timed aptitude tests, and see results{" "}
+              <span className="bg-gradient-to-r from-brand-600 to-cyan-500 bg-clip-text text-transparent">the moment they finish.</span>
+            </h1>
+          </SpringIn>
+          <SpringIn y={20} delay={0.12}>
+            <p className="mt-5 max-w-xl text-lg leading-relaxed text-slate-600">
+              Upload a question paper, publish a test, and let students sit it on any device. The timer is enforced by the server, answers autosave, and scoring is instant.
+            </p>
+          </SpringIn>
+          <SpringIn y={20} delay={0.18} className="mt-8 flex flex-wrap gap-3">
             {viewer === null ? (
               <>
                 <Link href="/login" className="inline-flex h-12 items-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-cyan-500 px-6 text-sm font-semibold text-white shadow-[0_10px_30px_-10px_rgba(37,99,235,0.7)] transition hover:-translate-y-0.5 hover:from-brand-700 hover:to-cyan-600">
@@ -32,21 +39,23 @@ export function Hero({ viewer }: { viewer: Viewer }) {
                 {viewer === "ADMIN" ? "Go to admin panel" : "Go to dashboard"} <ArrowRight className="h-4 w-4" />
               </Link>
             )}
-          </div>
-          <ul className="lp-in mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-600" style={{ "--d": "320ms" } as React.CSSProperties}>
-            {[
-              [Save, "Autosave and resume"],
-              [Clock, "Server-enforced timer"],
-              [Zap, "Instant results"],
-            ].map(([Icon, label]) => {
-              const I = Icon as typeof Save;
-              return (
-                <li key={label as string} className="flex items-center gap-2">
-                  <I className="h-4 w-4 text-brand-600" /> {label as string}
-                </li>
-              );
-            })}
-          </ul>
+          </SpringIn>
+          <SpringIn y={16} delay={0.24}>
+            <ul className="mt-8 flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-600">
+              {[
+                [Save, "Autosave and resume"],
+                [Clock, "Server-enforced timer"],
+                [Zap, "Instant results"],
+              ].map(([Icon, label]) => {
+                const I = Icon as typeof Save;
+                return (
+                  <li key={label as string} className="flex items-center gap-2">
+                    <I className="h-4 w-4 text-brand-600" /> {label as string}
+                  </li>
+                );
+              })}
+            </ul>
+          </SpringIn>
         </div>
         <ProductMock />
       </div>
@@ -59,7 +68,8 @@ function ProductMock() {
   const palette = ["a", "a", "a", "c", "a", "m", "a", "a", "u", "u", "u", "u"];
   const tone: Record<string, string> = { a: "bg-emerald-500 text-white", c: "bg-brand-600 text-white ring-4 ring-brand-200", m: "bg-amber-400 text-amber-950", u: "bg-slate-100 text-slate-500" };
   return (
-    <div className="relative mx-auto w-full max-w-lg lp-in" style={{ "--d": "200ms" } as React.CSSProperties} aria-hidden>
+    <SpringIn y={22} delay={0.15} className="relative mx-auto w-full max-w-lg">
+      <div aria-hidden>
       {/* floating shapes */}
       <div className="lp-drift absolute -left-6 -top-6 h-20 w-20 rounded-3xl bg-gradient-to-br from-cyan-300 to-brand-400 opacity-80 blur-[1px]" />
       <div className="lp-drift absolute -bottom-8 right-6 h-24 w-24 rounded-full bg-gradient-to-br from-rose-200 to-amber-200 opacity-90" style={{ animationDelay: "-3s" }} />
@@ -110,6 +120,7 @@ function ProductMock() {
         <p className="font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400">Sample result</p>
         <p className="font-mono text-lg font-bold text-slate-900">42<span className="text-slate-400">/50</span></p>
       </div>
-    </div>
+      </div>
+    </SpringIn>
   );
 }

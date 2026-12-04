@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { StudentSidebar } from "@/components/AdminNav";
 import { Announcements } from "@/components/Announcements";
+import { SpringIn } from "@/components/motion";
 import { ToastProvider } from "@/components/Toast";
 
 /** Student portal shell: sidebar navigation plus the content area. */
@@ -8,9 +9,11 @@ export function AppShell({ name, children }: { name: string; children: ReactNode
   return (
     <ToastProvider>
     <StudentSidebar name={name}>
-      <main className="app-in mx-auto min-w-0 max-w-6xl px-4 py-6 sm:px-8 lg:py-8">
-        <Announcements />
-        {children}
+      <main className="mx-auto min-w-0 max-w-6xl px-4 py-6 sm:px-8 lg:py-8">
+        <SpringIn>
+          <Announcements />
+          {children}
+        </SpringIn>
       </main>
     </StudentSidebar>
     </ToastProvider>

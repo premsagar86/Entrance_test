@@ -2,30 +2,38 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, GraduationCap } from "lucide-react";
+import { animate, motion, useMotionValue, useMotionValueEvent, useTransform } from "motion/react";
 import { Announcements } from "@/components/Announcements";
+import { SPRING_BLADE, SPRING_SOFT, SPRING_UI } from "@/components/motion";
 import { StudentLoginForm } from "@/components/auth/StudentLoginForm";
 import { AdminLoginForm } from "@/components/auth/AdminLoginForm";
 
 type Mode = "student" | "admin";
-const DUR = 1000; // keep in sync with --dur in globals.css
+const SWEEP_STUDENT = 38.57;
+const SWEEP_ADMIN = -67.14;
+const SWEEP_MID = (SWEEP_STUDENT + SWEEP_ADMIN) / 2;
 const PATH: Record<Mode, string> = { student: "/login", admin: "/admin/login" };
 
 /**
- * One card, two sign-in flows. A skewed blade sweeps across the card; while it covers
- * the card the two forms swap places, then the blade settles on the other side.
+ * One card, two sign-in flows. A spring-driven skewed blade sweeps across the card
+ * and turns around smoothly from its current position and velocity if interrupted mid-flight.
  */
 export function AuthExperience({ initial }: { initial: Mode }) {
-  const [mode, setMode] = useState<Mode>(initial); // drives the blade
-  const [paneMode, setPaneMode] = useState<Mode>(initial); // drives which form is live
-  const [moving, setMoving] = useState(false);
-  const timers = useRef<number[]>([]);
+  const [mode, setMode] = useState<Mode>(initial);
+  const [paneMode, setPaneMode] = useState<Mode>(initial);
   const studentPane = useRef<HTMLElement>(null);
   const adminPane = useRef<HTMLElement>(null);
+  const targetModeRef = useRef<Mode>(initial);
+  const animRef = useRef<ReturnType<typeof animate> | null>(null);
 
-  useEffect(() => {
-    const list = timers.current;
-    return () => list.forEach((t) => window.clearTimeout(t));
-  }, []);
+  const sweep = useMotionValue(initial === "admin" ? SWEEP_ADMIN : SWEEP_STUDENT);
+  const bandTransform = useTransform(sweep, (v) => `skewX(12deg) translateX(${v}%)`);
+  const innerTransform = useTransform(sweep, (v) => `translateX(${-v}%) skewX(-12deg)`);
+
+  useMotionValueEvent(sweep, "change", (v) => {
+    const crossed: Mode = v < SWEEP_MID ? "admin" : "student";
+    setPaneMode((prev) => (prev === crossed ? prev : crossed));
+  });
 
   // The hidden form must not be reachable by keyboard or screen reader.
   useEffect(() => {
@@ -36,27 +44,43 @@ export function AuthExperience({ initial }: { initial: Mode }) {
     set(adminPane.current, paneMode !== "admin");
   }, [paneMode]);
 
+  useEffect(() => () => animRef.current?.stop(), []);
+
   const go = useCallback(
     (next: Mode) => {
-      if (next === mode || moving) return;
-      const instant = window.matchMedia("(prefers-reduced-motion: reduce)").matches || window.matchMedia("(max-width: 767px)").matches;
+      if (next === mode) return;
+      targetModeRef.current = next;
+      const instant =
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+        window.matchMedia("(max-width: 767px)").matches;
       window.history.replaceState(null, "", PATH[next]);
       setMode(next);
-      const swap = () => setPaneMode(next);
-      const done = () => {
-        setMoving(false);
+
+      const focusTarget = () => {
         const pane = next === "student" ? studentPane.current : adminPane.current;
         pane?.querySelector<HTMLInputElement>("input:not([type=hidden])")?.focus({ preventScroll: true });
       };
+
       if (instant) {
-        swap();
-        done();
+        animRef.current?.stop();
+        sweep.set(next === "admin" ? SWEEP_ADMIN : SWEEP_STUDENT);
+        setPaneMode(next);
+        focusTarget();
         return;
       }
-      setMoving(true);
-      timers.current.push(window.setTimeout(swap, DUR * 0.42), window.setTimeout(done, DUR));
+
+      // Calling animate on an active MotionValue preserves current position and velocity automatically.
+      animRef.current = animate(sweep, next === "admin" ? SWEEP_ADMIN : SWEEP_STUDENT, {
+        ...SPRING_BLADE,
+        onComplete: () => {
+          if (targetModeRef.current === next) {
+            setPaneMode(next);
+            focusTarget();
+          }
+        },
+      });
     },
-    [mode, moving],
+    [mode, sweep],
   );
 
   return (
@@ -70,58 +94,98 @@ export function AuthExperience({ initial }: { initial: Mode }) {
 
       <div className="w-full max-w-4xl">
         <Announcements />
-        <div className="auth" data-mode={mode} data-moving={moving}>
-          {/* The blade (desktop only) */}
-          <div className="auth__band" aria-hidden={paneMode === mode ? undefined : true}>
+        <motion.div
+          initial={{ opacity: 0, y: 20, scale: 0.985 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={SPRING_SOFT}
+          className="auth"
+          data-mode={mode}
+        >
+          {/* The blade (desktop only, non-blocking pointer-events-none) */}
+          <motion.div
+            className="auth__band pointer-events-none"
+            style={{ transform: bandTransform }}
+            aria-hidden={paneMode === mode ? undefined : true}
+          >
             <span className="auth__edge auth__edge--lead" />
             <span className="auth__edge auth__edge--trail" />
-            <div className="auth__inner">
+            <motion.div className="auth__inner" style={{ transform: innerTransform }}>
               <div className="auth__page">
-                <div className="auth__flash">APTITUDE<span className="text-cyan-300">/</span></div>
-                <div className={`auth__copy auth__copy--student ${mode === "student" ? "is-on" : ""}`}>
+                <motion.div
+                  initial={false}
+                  animate={{ opacity: mode === "student" ? 1 : 0, y: mode === "student" ? "-50%" : "-46%" }}
+                  transition={SPRING_UI}
+                  className="auth__copy auth__copy--student"
+                >
                   <BladeCopy
                     kicker="Student portal"
                     line="Welcome"
                     accent="back."
                     text="Your tests, results and announcements are exactly where you left them."
                   />
-                </div>
-                <div className={`auth__copy auth__copy--admin ${mode === "admin" ? "is-on" : ""}`}>
+                </motion.div>
+                <motion.div
+                  initial={false}
+                  animate={{ opacity: mode === "admin" ? 1 : 0, y: mode === "admin" ? "-50%" : "-46%" }}
+                  transition={SPRING_UI}
+                  className="auth__copy auth__copy--admin"
+                >
                   <BladeCopy kicker="Admin console" line="Run the" accent="exam." text="Upload questions, publish tests and review every result in one place." />
-                </div>
+                </motion.div>
               </div>
-            </div>
-          </div>
+            </motion.div>
+          </motion.div>
 
           {/* Mobile: tabs replace the blade */}
-          <div className="auth__tabs grid-cols-2 gap-1 border-b border-slate-200 bg-white/70 p-1.5" role="tablist">
+          <div className="auth__tabs relative grid-cols-2 gap-1 border-b border-slate-200 bg-white/70 p-1.5" role="tablist">
             {(["student", "admin"] as const).map((m) => (
               <button
                 key={m}
                 role="tab"
                 aria-selected={mode === m}
                 onClick={() => go(m)}
-                className={`rounded-xl px-3 py-2.5 text-sm font-semibold transition ${mode === m ? "bg-gradient-to-r from-brand-600 to-cyan-500 text-white shadow-sm" : "text-slate-600"}`}
+                className={`relative rounded-xl px-3 py-2.5 text-sm font-semibold transition-colors ${mode === m ? "text-white" : "text-slate-600"}`}
               >
-                {m === "student" ? "Student" : "Admin"}
+                {mode === m && (
+                  <motion.span
+                    layoutId="auth-mobile-tab"
+                    transition={SPRING_UI}
+                    className="absolute inset-0 rounded-xl bg-gradient-to-r from-brand-600 to-cyan-500 shadow-sm"
+                  />
+                )}
+                <span className="relative z-10">{m === "student" ? "Student" : "Admin"}</span>
               </button>
             ))}
           </div>
 
           {/* Student pane */}
-          <section ref={studentPane} className={`auth__pane auth__pane--student ${paneMode === "student" ? "is-on" : ""}`} aria-label="Student sign in">
+          <motion.section
+            ref={studentPane}
+            initial={false}
+            animate={{ opacity: paneMode === "student" ? 1 : 0, y: paneMode === "student" ? 0 : 8 }}
+            transition={SPRING_UI}
+            className={`auth__pane auth__pane--student ${paneMode === "student" ? "is-on" : "pointer-events-none"}`}
+            aria-label="Student sign in"
+          >
             <Heading title="Sign in" subtitle="Use your registered email to start your test." />
             <StudentLoginForm active={paneMode === "student"} />
             <SwitchLink onClick={() => go("admin")} lead="Are you an administrator?" action="Admin sign in" />
-          </section>
+          </motion.section>
 
           {/* Admin pane */}
-          <section ref={adminPane} className={`auth__pane auth__pane--admin ${paneMode === "admin" ? "is-on" : ""}`} aria-label="Admin sign in">
+          <motion.section
+            ref={adminPane}
+            initial={false}
+            animate={{ opacity: paneMode === "admin" ? 1 : 0, y: paneMode === "admin" ? 0 : 8 }}
+            transition={SPRING_UI}
+            className={`auth__pane auth__pane--admin ${paneMode === "admin" ? "is-on" : "pointer-events-none"}`}
+            aria-label="Admin sign in"
+          >
             <Heading title="Admin sign in" subtitle="Enter your email and phone number." />
             <AdminLoginForm active={paneMode === "admin"} />
             <SwitchLink onClick={() => go("student")} lead="Are you a student?" action="Student sign in" />
-          </section>
-        </div>
+          </motion.section>
+        </motion.div>
       </div>
     </div>
   );
@@ -145,7 +209,7 @@ function BladeCopy({ kicker, line, accent, text }: { kicker: string; line: strin
 
 function Heading({ title, subtitle }: { title: string; subtitle: string }) {
   return (
-    <div className="stg mb-6" style={{ "--i": 0 } as React.CSSProperties}>
+    <div className="mb-6">
       <h2 className="text-2xl font-bold tracking-tight text-slate-900">{title}</h2>
       <div className="mt-2 h-0.5 w-10 rounded-full bg-gradient-to-r from-brand-600 to-cyan-400" />
       <p className="mt-3 text-sm text-slate-500">{subtitle}</p>

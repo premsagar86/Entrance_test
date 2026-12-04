@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import { AlertTriangle, Info, Sparkles, Wrench, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
 import { api } from "@/lib/client-api";
 import { Modal } from "@/components/Modal";
+import { SPRING_UI } from "@/components/motion";
 
 type AnnType = "INFO" | "MAINTENANCE" | "WARNING" | "RELEASE_NOTE";
 interface Item {
@@ -76,21 +78,32 @@ export function Announcements() {
     <>
       {banners.length > 0 && (
         <div className="mb-4 space-y-2" role="region" aria-label="Announcements">
-          {banners.map((a) => {
-            const { box, icon: Icon } = STYLE[a.type];
-            return (
-              <div key={a.id} role={a.type === "INFO" ? "status" : "alert"} className={`slide-down flex items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-sm ${box}`}>
-                <Icon className="mt-0.5 h-4 w-4 shrink-0" />
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold">{a.title}</p>
-                  <p className="mt-0.5 whitespace-pre-wrap break-words">{a.body}</p>
-                </div>
-                <button onClick={() => dismiss(a.id)} aria-label={`Dismiss: ${a.title}`} className="rounded p-1 opacity-70 hover:opacity-100">
-                  <X className="h-4 w-4" />
-                </button>
-              </div>
-            );
-          })}
+          <AnimatePresence initial={false}>
+            {banners.map((a) => {
+              const { box, icon: Icon } = STYLE[a.type];
+              return (
+                <motion.div
+                  key={a.id}
+                  layout="position"
+                  initial={{ opacity: 0, y: -10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8, pointerEvents: "none" }}
+                  transition={SPRING_UI}
+                  role={a.type === "INFO" ? "status" : "alert"}
+                  className={`flex items-start gap-3 rounded-xl border px-4 py-3 text-sm shadow-sm ${box}`}
+                >
+                  <Icon className="mt-0.5 h-4 w-4 shrink-0" />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-semibold">{a.title}</p>
+                    <p className="mt-0.5 whitespace-pre-wrap break-words">{a.body}</p>
+                  </div>
+                  <button onClick={() => dismiss(a.id)} aria-label={`Dismiss: ${a.title}`} className="rounded p-1 opacity-70 hover:opacity-100">
+                    <X className="h-4 w-4" />
+                  </button>
+                </motion.div>
+              );
+            })}
+          </AnimatePresence>
         </div>
       )}
 

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState, type CSSProperties } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, CalendarClock, CheckCircle2, Clock, ListChecks, Lock, PlayCircle, Target, TimerReset, TrendingUp, type LucideIcon } from "lucide-react";
-import { api, errorMessage } from "@/lib/client-api";
+import { motion } from "motion/react";
+import { api, errorMessage, peekApi, prefetchApi } from "@/lib/client-api";
 import { Badge, Empty, Panel, SkeletonCards, SkeletonRows, formatDate } from "@/components/admin";
-import { CountUp } from "@/components/motion";
+import { CountUp, SPRING_SOFT, SpringIn } from "@/components/motion";
 import { ErrorText } from "@/components/ui";
 import { filterOf, percent, summarise, type Filter } from "@/lib/student-summary";
 
@@ -54,11 +55,16 @@ function bandColor(p: number) {
 }
 
 function Action({ t }: { t: Item }) {
-  if (t.state === "open") return <Link href={`/test/${t.id}`} className={`${btn} bg-gradient-to-r from-brand-600 to-cyan-500 text-white shadow-sm hover:from-brand-700 hover:to-cyan-600`}>Start test <ArrowRight className="h-4 w-4" /></Link>;
-  if (t.state === "in_progress") return <Link href={`/test/${t.id}`} className={`${btn} bg-amber-500 text-white shadow-sm hover:bg-amber-600`}>Continue test <ArrowRight className="h-4 w-4" /></Link>;
+  if (t.state === "open") return <Link href={`/test/${t.id}`} onMouseEnter={() => prefetchApi("/api/student/tests")} className={`${btn} bg-gradient-to-r from-brand-600 to-cyan-500 text-white shadow-sm hover:from-brand-700 hover:to-cyan-600`}>Start test <ArrowRight className="h-4 w-4" /></Link>;
+  if (t.state === "in_progress") return <Link href={`/test/${t.id}`} onMouseEnter={() => prefetchApi("/api/student/tests")} className={`${btn} bg-amber-500 text-white shadow-sm hover:bg-amber-600`}>Continue test <ArrowRight className="h-4 w-4" /></Link>;
   if ((t.state === "submitted" || t.state === "expired") && t.attemptId) {
     return t.resultVisible ? (
-      <Link href={`/result/${t.attemptId}`} className={`${btn} border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`}>
+      <Link
+        href={`/result/${t.attemptId}`}
+        onMouseEnter={() => prefetchApi(`/api/student/attempts/${t.attemptId}/result`)}
+        onFocus={() => prefetchApi(`/api/student/attempts/${t.attemptId}/result`)}
+        className={`${btn} border border-slate-300 bg-white text-slate-700 hover:bg-slate-50`}
+      >
         View result{t.score !== null ? ` · ${t.score}/${t.totalMarks}` : ""}
       </Link>
     ) : (
@@ -73,7 +79,12 @@ function TestRow({ t, i }: { t: Item; i: number }) {
   const s = LABEL[t.state];
   const Icon = s.icon;
   return (
-    <article className="stg-i card-hover relative flex flex-col gap-4 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 pl-5 shadow-sm sm:flex-row sm:items-center" style={{ "--i": Math.min(i, 10) } as CSSProperties}>
+    <motion.article
+      initial={{ opacity: 0, y: 12 }}
+      animate={{ opacity: 1, y: 0 }}
+      transition={{ ...SPRING_SOFT, delay: Math.min(i, 10) * 0.03 }}
+      className="card-hover relative flex flex-col gap-4 overflow-hidden rounded-2xl border border-slate-200 bg-white p-4 pl-5 shadow-sm sm:flex-row sm:items-center"
+    >
       <span className={`absolute inset-y-0 left-0 w-1.5 ${STRIPE[t.state]}`} />
       <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm ${s.tile}`}>
         <Icon className="h-5 w-5" />
@@ -97,7 +108,7 @@ function TestRow({ t, i }: { t: Item; i: number }) {
         </div>
       </div>
       <div className="sm:w-auto"><Action t={t} /></div>
-    </article>
+    </motion.article>
   );
 }
 
@@ -122,7 +133,7 @@ const STRIPE: Record<State, string> = {
 };
 
 export function StudentDashboard({ profile }: { profile: { name: string; rollNo?: string | null; batch?: string | null } }) {
-  const [items, setItems] = useState<Item[] | null>(null);
+  const [items, setItems] = useState<Item[] | null>(() => peekApi<{ items: Item[] }>("/api/student/tests")?.data.items ?? null);
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
 
@@ -195,7 +206,7 @@ export function StudentDashboard({ profile }: { profile: { name: string; rollNo?
         <>
           {/* Up next */}
           {focus ? (
-            <section className="stg-i flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-brand-200 bg-gradient-to-r from-brand-50 to-white p-5 shadow-sm">
+            <SpringIn className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-brand-200 bg-gradient-to-r from-brand-50 to-white p-5 shadow-sm">
               <div className="min-w-0">
                 <p className="label-mono text-brand-600">{focus.state === "in_progress" ? "Pick up where you left off" : "Up next"}</p>
                 <h2 className="mt-1 truncate text-lg font-semibold text-slate-900">{focus.title}</h2>
@@ -206,7 +217,7 @@ export function StudentDashboard({ profile }: { profile: { name: string; rollNo?
               <Link href={`/test/${focus.id}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-cyan-500 px-6 text-sm font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-cyan-600">
                 {focus.state === "in_progress" ? "Continue test" : "Start test"} <ArrowRight className="h-4 w-4" />
               </Link>
-            </section>
+            </SpringIn>
           ) : (
             <p className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-4 text-sm text-slate-500">No tests are open right now. Check back when your institute opens one.</p>
           )}
@@ -214,7 +225,7 @@ export function StudentDashboard({ profile }: { profile: { name: string; rollNo?
           {/* Stats */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {stats.map(({ label, value, icon: Icon, color }, idx) => (
-              <div key={label} className="stg-i flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm" style={{ "--i": idx } as CSSProperties}>
+              <SpringIn key={label} delay={idx * 0.04} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${color}`}>
                   <Icon className="h-5 w-5" />
                 </span>
@@ -222,7 +233,7 @@ export function StudentDashboard({ profile }: { profile: { name: string; rollNo?
                   <p className="font-mono text-xl font-bold leading-none text-slate-900">{numeric(value) !== null ? <CountUp value={numeric(value) as number} suffix={value.endsWith("%") ? "%" : ""} /> : value}</p>
                   <p className="mt-1 truncate text-xs text-slate-500">{label}</p>
                 </div>
-              </div>
+              </SpringIn>
             ))}
           </div>
 
@@ -264,13 +275,17 @@ export function StudentDashboard({ profile }: { profile: { name: string; rollNo?
                     const p = percent(t.score, t.totalMarks) ?? 0;
                     return (
                       <li key={t.id}>
-                        <Link href={`/result/${t.attemptId}`} className="group block">
+                        <Link
+                          href={`/result/${t.attemptId}`}
+                          onMouseEnter={() => prefetchApi(`/api/student/attempts/${t.attemptId}/result`)}
+                          className="group block"
+                        >
                           <div className="flex items-baseline justify-between gap-2">
                             <span className="truncate text-sm font-medium text-slate-900 group-hover:text-brand-600">{t.title}</span>
                             <span className="shrink-0 font-mono text-sm font-semibold text-slate-700">{t.score}/{t.totalMarks}</span>
                           </div>
                           <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-100">
-                            <div className={`bar-grow h-full rounded-full ${bandColor(p)}`} style={{ width: `${p}%` }} />
+                            <motion.div initial={{ scaleX: 0 }} animate={{ scaleX: 1 }} transition={SPRING_SOFT} className={`h-full origin-left rounded-full ${bandColor(p)}`} style={{ width: `${p}%` }} />
                           </div>
                           <p className="mt-1 font-mono text-xs text-slate-500">{p}%</p>
                         </Link>

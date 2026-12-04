@@ -5,7 +5,16 @@ import { useEffect, useRef } from "react";
 declare global {
   interface Window {
     turnstile?: {
-      render: (el: HTMLElement, opts: { sitekey: string; callback: (t: string) => void; "expired-callback": () => void }) => string;
+      render: (
+        el: HTMLElement,
+        opts: {
+          sitekey: string;
+          callback: (t: string) => void;
+          "expired-callback": () => void;
+          "error-callback"?: () => void;
+          "timeout-callback"?: () => void;
+        },
+      ) => string;
       reset: (id?: string) => void;
       remove: (id?: string) => void;
     };
@@ -14,24 +23,39 @@ declare global {
 
 const SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY;
 
-/** Renders the Cloudflare Turnstile widget. Renders nothing when no site key is configured (dev). */
+/**
+ * Renders the Cloudflare Turnstile widget.
+ * Note: browsers without Private Access Tokens normally show a 401 on Cloudflare's internal `/pat/`
+ * probe before Turnstile completes its standard verification.
+ */
 export function Turnstile({ onToken, resetKey }: { onToken: (token: string) => void; resetKey: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const widgetId = useRef<string>();
+  const tokenCb = useRef(onToken);
+
+  useEffect(() => {
+    tokenCb.current = onToken;
+  }, [onToken]);
 
   useEffect(() => {
     if (!SITE_KEY || !ref.current) return;
     const el = ref.current;
     let cancelled = false;
+
+    const clearToken = () => tokenCb.current("");
+
     const mount = () => {
       if (cancelled || !window.turnstile || widgetId.current) return;
       widgetId.current = window.turnstile.render(el, {
         sitekey: SITE_KEY,
-        callback: onToken,
-        "expired-callback": () => onToken(""),
+        callback: (t) => tokenCb.current(t),
+        "expired-callback": clearToken,
+        "error-callback": clearToken,
+        "timeout-callback": clearToken,
       });
     };
-    const existing = document.getElementById("cf-turnstile-script");
+
+    const existing = document.getElementById("cf-turnstile-script") as HTMLScriptElement | null;
     if (window.turnstile) {
       mount();
     } else if (!existing) {
@@ -44,8 +68,18 @@ export function Turnstile({ onToken, resetKey }: { onToken: (token: string) => v
     } else {
       existing.addEventListener("load", mount);
     }
+
+    // Fallback poll in case the script finished loading right before the listener attached.
+    const poll = window.setInterval(() => {
+      if (window.turnstile) {
+        window.clearInterval(poll);
+        mount();
+      }
+    }, 150);
+
     return () => {
       cancelled = true;
+      window.clearInterval(poll);
       document.getElementById("cf-turnstile-script")?.removeEventListener("load", mount);
       if (widgetId.current) {
         try {
@@ -53,15 +87,16 @@ export function Turnstile({ onToken, resetKey }: { onToken: (token: string) => v
         } catch {}
         widgetId.current = undefined;
       }
+      tokenCb.current("");
     };
-  }, [onToken]);
+  }, []);
 
   useEffect(() => {
     if (resetKey > 0 && widgetId.current) {
       window.turnstile?.reset(widgetId.current);
-      onToken("");
+      tokenCb.current("");
     }
-  }, [resetKey, onToken]);
+  }, [resetKey]);
 
   if (!SITE_KEY) return null;
   return <div ref={ref} className="my-2" />;

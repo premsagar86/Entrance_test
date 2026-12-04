@@ -2,7 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Menu, X } from "lucide-react";
+import { ArrowRight, BookOpen, GraduationCap, HelpCircle, LayoutDashboard, Menu, ShieldCheck, X } from "lucide-react";
+import { AnimatePresence, motion } from "motion/react";
+import { HoverMenu, HoverMenuItem } from "@/components/HoverMenu";
+import { SPRING_UI } from "@/components/motion";
 import { Logo } from "@/components/ui";
 export type Viewer = "STUDENT" | "ADMIN" | null;
 
@@ -55,6 +58,19 @@ export function Navbar({ viewer }: { viewer: Viewer }) {
               {l.label}
             </a>
           ))}
+          <HoverMenu label="Explore" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-brand-600">
+            <HoverMenu label="For Students" icon={GraduationCap}>
+              <HoverMenuItem label="Student sign in" href="/login" icon={GraduationCap} />
+              <HoverMenuItem label="How it works" href="#how" icon={BookOpen} />
+              <HoverMenuItem label="Student FAQ" href="#faq" icon={HelpCircle} />
+            </HoverMenu>
+            <HoverMenu label="For Admins" icon={ShieldCheck}>
+              <HoverMenuItem label="Admin sign in" href="/admin/login" icon={ShieldCheck} />
+              <HoverMenuItem label="Features" href="#features" icon={LayoutDashboard} />
+              <HoverMenuItem label="Admin console" href="/admin" icon={LayoutDashboard} />
+            </HoverMenu>
+            <HoverMenuItem label="Help & guides" href="/help" icon={HelpCircle} />
+          </HoverMenu>
         </nav>
         <div className="flex items-center gap-2">
           {buttons}
@@ -63,20 +79,31 @@ export function Navbar({ viewer }: { viewer: Viewer }) {
           </button>
         </div>
       </div>
-      {open && (
-        <nav className="border-t border-slate-200 bg-white px-4 py-3 md:hidden" aria-label="Sections">
-          {LINKS.map((l) => (
-            <a key={l.href} href={l.href} onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
-              {l.label}
-            </a>
-          ))}
-          {viewer === null && (
-            <Link href="/admin/login" className="mt-1 block rounded-lg px-3 py-2.5 text-sm font-semibold text-brand-600 hover:bg-brand-50">
-              Admin sign in
-            </Link>
-          )}
-        </nav>
-      )}
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.nav
+            initial={{ height: 0, opacity: 0 }}
+            animate={{ height: "auto", opacity: 1 }}
+            exit={{ height: 0, opacity: 0, pointerEvents: "none" }}
+            transition={SPRING_UI}
+            className="overflow-hidden border-t border-slate-200 bg-white px-4 md:hidden"
+            aria-label="Sections"
+          >
+            <div className="py-3">
+              {LINKS.map((l) => (
+                <a key={l.href} href={l.href} onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
+                  {l.label}
+                </a>
+              ))}
+              {viewer === null && (
+                <Link href="/admin/login" onClick={() => setOpen(false)} className="mt-1 block rounded-lg px-3 py-2.5 text-sm font-semibold text-brand-600 hover:bg-brand-50">
+                  Admin sign in
+                </Link>
+              )}
+            </div>
+          </motion.nav>
+        )}
+      </AnimatePresence>
     </header>
   );
 }

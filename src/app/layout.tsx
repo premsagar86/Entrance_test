@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import localFont from "next/font/local";
+import { MotionRoot } from "@/components/motion";
 import "./globals.css";
 
 const geistSans = localFont({
@@ -19,7 +20,9 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   await headers();
   return (
     <html lang="en">
-      <body className={`${geistSans.variable} antialiased bg-slate-50 text-slate-900 min-h-screen`}>{children}</body>
+      <body className={`${geistSans.variable} antialiased bg-slate-50 text-slate-900 min-h-screen`}>
+        <MotionRoot>{children}</MotionRoot>
+      </body>
     </html>
   );
 }
