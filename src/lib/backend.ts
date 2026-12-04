@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import { normalizeBackendUrl } from "./backend-url.mjs";
 
 export interface ViewerProfile {
   role: "ADMIN" | "STUDENT";
@@ -9,7 +10,7 @@ export interface ViewerProfile {
 }
 
 export function getBackendBaseUrl(): string {
-  return (process.env.BACKEND_URL?.trim() || "http://127.0.0.1:4000").replace(/\/+$/, "");
+  return normalizeBackendUrl(process.env.BACKEND_URL);
 }
 
 /** Server-side fetch to the standalone backend, forwarding browser session cookies. */

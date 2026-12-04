@@ -18,12 +18,18 @@ describe("frontend-backend separation boundary", () => {
     mockCookies.value = "";
   });
 
-  it("normalizes BACKEND_URL and defaults cleanly", () => {
+  it("normalizes BACKEND_URL with missing schemes, quotes, and defaults cleanly", () => {
     delete process.env.BACKEND_URL;
     expect(getBackendBaseUrl()).toBe("http://127.0.0.1:4000");
 
     process.env.BACKEND_URL = "https://api.example.edu///";
     expect(getBackendBaseUrl()).toBe("https://api.example.edu");
+
+    process.env.BACKEND_URL = '"api.example.edu/"';
+    expect(getBackendBaseUrl()).toBe("https://api.example.edu");
+
+    process.env.BACKEND_URL = "localhost:4000/";
+    expect(getBackendBaseUrl()).toBe("http://localhost:4000");
   });
 
   it("skips backend call when browser has no cookies and returns 401", async () => {

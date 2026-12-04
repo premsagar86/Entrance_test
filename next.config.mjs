@@ -1,5 +1,7 @@
+import { normalizeBackendUrl } from "./src/lib/backend-url.mjs";
+
 /** @type {import('next').NextConfig} */
-const backendUrl = (process.env.BACKEND_URL?.trim() || "http://127.0.0.1:4000").replace(/\/+$/, "");
+const backendUrl = normalizeBackendUrl(process.env.BACKEND_URL);
 
 const nextConfig = {
   output: "standalone",
