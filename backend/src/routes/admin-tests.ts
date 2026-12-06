@@ -7,7 +7,7 @@ import { parseJson, parseParam, route } from "../lib/http.js";
 import { audit } from "../lib/audit.js";
 import { deleteTestCascade, syncTestTotalMarks } from "../lib/admin-tests.js";
 import { clearOptionCountsCache } from "../lib/question-cache.js";
-import { loadTestResults } from "../lib/results.js";
+import { formatCsvResultStatus, loadTestResults } from "../lib/results.js";
 import { summarizeEvents } from "../lib/attempt-events.js";
 import { csvCell } from "../lib/csv.js";
 import { planAnswerKey } from "../lib/answer-key.js";
@@ -226,7 +226,7 @@ adminTestsRouter.get(
     const lines = [header.join(",")];
     for (const r of data.rows) {
       lines.push(
-        [r.rank, r.name, r.email, r.rollNo, r.batch, r.score, r.totalMarks, r.percentage, r.correct, r.wrong, r.skipped, r.status === "EXPIRED" ? "Auto-submitted" : "Submitted", r.submittedAt, r.timeTakenSec === null ? "" : (r.timeTakenSec / 60).toFixed(1)]
+        [r.rank, r.name, r.email, r.rollNo, r.batch, r.score, r.totalMarks, r.percentage, r.correct, r.wrong, r.skipped, formatCsvResultStatus(r), r.submittedAt, r.timeTakenSec === null ? "" : (r.timeTakenSec / 60).toFixed(1)]
           .map(csvCell)
           .join(","),
       );

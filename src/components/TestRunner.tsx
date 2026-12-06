@@ -39,6 +39,7 @@ interface StartResponse {
   title: string;
   expiresAt: string;
   serverNow: number;
+  resumed?: boolean;
   violationCount?: number;
   maxWarnings?: number;
   questions: RunQuestion[];
@@ -86,6 +87,7 @@ function fmt(ms: number): string {
 }
 
 const CONTINUE_COUNTED_PREFIX = "aptitude:continue-counted:";
+const EXIT_COUNTED_PREFIX = "aptitude:exit-counted:";
 
 export function TestRunner({ testId }: { testId: string }) {
   const router = useRouter();
@@ -128,6 +130,8 @@ export function TestRunner({ testId }: { testId: string }) {
   const maxWarningsRef = useRef(DEFAULT_MAX_WARNINGS);
   const violationSubmitted = useRef(false);
   const exitViolationSent = useRef(false);
+  const warningOpenRef = useRef(false);
+  const knownAttemptIdRef = useRef<string | null>(null);
   const reportViolationRef = useRef<(type: EventType, reason: string) => void>(() => {});
   const introNowMs = useServerNow(
     introOffsetMs,
@@ -153,10 +157,18 @@ export function TestRunner({ testId }: { testId: string }) {
     let resumeCounted = false;
     try {
       const key = `${CONTINUE_COUNTED_PREFIX}${testId}`;
-      const rawTs = sessionStorage.getItem(key);
+      const rawTs = localStorage.getItem(key);
       if (rawTs) {
-        sessionStorage.removeItem(key);
-        if (Date.now() - Number(rawTs) < 60_000) resumeCounted = true;
+        localStorage.removeItem(key);
+        if (Date.now() - Number(rawTs) < 5 * 60_000) resumeCounted = true;
+      }
+      if (!resumeCounted && knownAttemptIdRef.current) {
+        const exitKey = `${EXIT_COUNTED_PREFIX}${knownAttemptIdRef.current}`;
+        const rawExit = localStorage.getItem(exitKey);
+        if (rawExit) {
+          localStorage.removeItem(exitKey);
+          if (Date.now() - Number(rawExit) < 30 * 60_000) resumeCounted = true;
+        }
       }
     } catch {}
     const res = await withRetry(() =>
@@ -169,6 +181,9 @@ export function TestRunner({ testId }: { testId: string }) {
       return setPhase("blocked");
     }
     const d = res.data;
+    try {
+      localStorage.removeItem(`${EXIT_COUNTED_PREFIX}${d.attemptId}`);
+    } catch {}
     offset.current = d.serverNow - Date.now();
     attemptRef.current = d.attemptId;
     const initialWarnings = d.violationCount ?? 0;
@@ -177,6 +192,15 @@ export function TestRunner({ testId }: { testId: string }) {
     maxWarningsRef.current = serverMax;
     setWarnings(initialWarnings);
     setMaxWarnings(serverMax);
+    if ((d.resumed || initialWarnings > 0) && initialWarnings > 0 && initialWarnings <= serverMax) {
+      lastViolationAt.current = Date.now();
+      setWarningModal({
+        count: initialWarnings,
+        max: serverMax,
+        reason: "Leaving or switching away from the exam was recorded as a warning.",
+        needsFullscreen: needsDesktopFullscreen() && !document.fullscreenElement,
+      });
+    }
     const { merged, recovered } = mergeRecoveredAnswers(
       d.answers ?? {},
       readPendingAnswers(d.attemptId),
@@ -196,6 +220,7 @@ export function TestRunner({ testId }: { testId: string }) {
   useEffect(() => {
     let handledCached = false;
     const applyTest = (t: TestInfo) => {
+      knownAttemptIdRef.current = t.attemptId;
       setInfo(t);
       if ((t.state === "submitted" || t.state === "expired") && t.attemptId) {
         router.replace(`/result/${t.attemptId}`);
@@ -400,7 +425,7 @@ export function TestRunner({ testId }: { testId: string }) {
   // ---- integrity log & 3-warning enforcement (autosave & auto-submit on 4th violation) ----
   const reportViolation = useCallback(
     async (type: EventType, reason: string) => {
-      if (phase !== "running" || !attemptRef.current || submitting.current || violationSubmitted.current) return;
+      if (phase !== "running" || !attemptRef.current || submitting.current || violationSubmitted.current || warningOpenRef.current) return;
       const now = Date.now();
       if (now - lastViolationAt.current < VIOLATION_COOLDOWN_MS) return;
       lastViolationAt.current = now;
@@ -446,6 +471,10 @@ export function TestRunner({ testId }: { testId: string }) {
   );
 
   useEffect(() => {
+    warningOpenRef.current = Boolean(warningModal);
+  }, [warningModal]);
+
+  useEffect(() => {
     reportViolationRef.current = (type, reason) => {
       void reportViolation(type, reason);
     };
@@ -482,7 +511,7 @@ export function TestRunner({ testId }: { testId: string }) {
     };
   }, [phase, flushEvents, reportViolation]);
 
-  // Leaving the active test (closing tab, pressing Back, or navigating away) counts as a tab-switch violation.
+  // Leaving the active test (closing tab, pressing Back, or navigating away) counts once as a tab-switch violation.
   useEffect(() => {
     if (phase !== "running") return;
     const recordExitViolation = () => {
@@ -492,7 +521,13 @@ export function TestRunner({ testId }: { testId: string }) {
       exitViolationSent.current = true;
       void flush(true, true);
       void flushEvents(true);
-      void api("POST", `/api/student/attempts/${attemptRef.current}/events`, { type: "TAB_HIDDEN" }, { keepalive: true });
+      try {
+        localStorage.setItem(`${EXIT_COUNTED_PREFIX}${attemptRef.current}`, String(Date.now()));
+      } catch {}
+      // Skip adding another strike if the student already triggered an un-dismissed warning/fullscreen exit just now.
+      if (!warningOpenRef.current && Date.now() - lastViolationAt.current >= VIOLATION_COOLDOWN_MS) {
+        void api("POST", `/api/student/attempts/${attemptRef.current}/events`, { type: "TAB_HIDDEN" }, { keepalive: true });
+      }
       invalidateApiCache("/api/student/");
     };
     window.addEventListener("pagehide", recordExitViolation);
@@ -799,6 +834,8 @@ export function TestRunner({ testId }: { testId: string }) {
                     return;
                   }
                 }
+                lastViolationAt.current = Date.now();
+                warningOpenRef.current = false;
                 setWarningModal(null);
               }}
             >

@@ -24,6 +24,8 @@ interface Item {
   state: State;
   attemptId: string | null;
   expiresAt?: string | null;
+  violationCount?: number;
+  maxWarnings?: number;
   resultVisible: boolean;
   score: number | null;
 }
@@ -33,6 +35,7 @@ interface TestsResponse {
 }
 
 const CONTINUE_COUNTED_PREFIX = "aptitude:continue-counted:";
+const EXIT_COUNTED_PREFIX = "aptitude:exit-counted:";
 
 const LABEL: Record<State, { text: string; tone: "gray" | "green" | "amber" | "red" | "blue"; icon: LucideIcon; tile: string }> = {
   upcoming: { text: "Not open yet", tone: "gray", icon: CalendarClock, tile: "from-slate-500 to-slate-400" },
@@ -173,6 +176,9 @@ function TestRow({ t, i, nowMs, continuing, onContinue }: { t: Item; i: number; 
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-semibold leading-snug text-slate-900">{t.title}</h3>
           <Badge tone={s.tone} live={t.state === "in_progress" || t.state === "open"}>{s.text}</Badge>
+          {t.state === "in_progress" && (t.violationCount ?? 0) > 0 && (
+            <Badge tone="amber">{t.violationCount}/{t.maxWarnings ?? 3} warnings</Badge>
+          )}
         </div>
         <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1 text-sm text-slate-500">
           <span className="flex items-center gap-1.5"><Clock className="h-3.5 w-3.5" /> {t.durationMin} min</span>
@@ -237,6 +243,23 @@ export function StudentDashboard({ profile }: { profile: { name: string; rollNo?
     loadTests();
   }, [loadTests]);
 
+  // If the student just backed out of an active test, re-sync once so the keepalive exit violation settles.
+  useEffect(() => {
+    if (!items) return;
+    const justExited = items.some((t) => {
+      if (t.state !== "in_progress" || !t.attemptId) return false;
+      try {
+        const raw = localStorage.getItem(`${EXIT_COUNTED_PREFIX}${t.attemptId}`);
+        return Boolean(raw && Date.now() - Number(raw) < 3_000);
+      } catch {
+        return false;
+      }
+    });
+    if (!justExited) return;
+    const t = window.setTimeout(() => loadTests(), 450);
+    return () => window.clearTimeout(t);
+  }, [items, loadTests]);
+
   const hasLiveTimer = useMemo(
     () =>
       (items ?? []).some(
@@ -270,20 +293,32 @@ export function StudentDashboard({ profile }: { profile: { name: string; rollNo?
       if (continuingId) return;
       setContinuingId(t.id);
       if (t.attemptId) {
-        // Record tapping "Continue test" as a tab-switch violation and auto-submit if limit is reached.
-        const res = await api<{ autoSubmitted?: boolean }>(
-          "POST",
-          `/api/student/attempts/${t.attemptId}/events`,
-          { type: "TAB_HIDDEN" },
-          { keepalive: true },
-        );
-        if (res.ok && res.data.autoSubmitted) {
-          setContinuingId(null);
-          router.push(`/result/${t.attemptId}`);
-          return;
+        // If leaving the exam did not already record a strike (e.g. killed tab/browser), record 1 on Continue.
+        let exitAlreadyCounted = false;
+        try {
+          const exitKey = `${EXIT_COUNTED_PREFIX}${t.attemptId}`;
+          const rawExit = localStorage.getItem(exitKey);
+          if (rawExit) {
+            localStorage.removeItem(exitKey);
+            exitAlreadyCounted = Date.now() - Number(rawExit) < 30 * 60_000;
+          }
+        } catch {}
+
+        if (!exitAlreadyCounted) {
+          const res = await api<{ autoSubmitted?: boolean }>(
+            "POST",
+            `/api/student/attempts/${t.attemptId}/events`,
+            { type: "TAB_HIDDEN" },
+            { keepalive: true },
+          );
+          if (res.ok && res.data.autoSubmitted) {
+            setContinuingId(null);
+            router.push(`/result/${t.attemptId}`);
+            return;
+          }
         }
         try {
-          sessionStorage.setItem(`${CONTINUE_COUNTED_PREFIX}${t.id}`, String(Date.now()));
+          localStorage.setItem(`${CONTINUE_COUNTED_PREFIX}${t.id}`, String(Date.now()));
         } catch {}
       }
       router.push(`/test/${t.id}`);

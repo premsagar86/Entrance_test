@@ -53,6 +53,13 @@ export interface TestResults {
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
+/** Formats attempt completion status for results CSV export. */
+export function formatCsvResultStatus(r: Pick<ResultRow, "status" | "terminationReason">): string {
+  if (r.terminationReason === "MAX_TAB_VIOLATIONS") return "Auto-submitted (tab switches)";
+  if (r.status === "EXPIRED" || r.terminationReason === "EXPIRED") return "Auto-submitted (timeout)";
+  return "Submitted";
+}
+
 /** Loads everything the results screen and the CSV export need, with competition ranking by score. */
 export async function loadTestResults(testId: string): Promise<TestResults | null> {
   const test = await db.test.findUnique({

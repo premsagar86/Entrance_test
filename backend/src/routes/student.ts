@@ -124,6 +124,8 @@ studentRouter.get(
         state,
         attemptId: a?.id ?? null,
         expiresAt: state === "in_progress" ? a?.expiresAt : null,
+        violationCount: state === "in_progress" ? a?.violationCount ?? 0 : 0,
+        maxWarnings: MAX_TAB_WARNINGS,
         resultVisible: visible,
         score: visible ? a?.score ?? null : null,
       };
@@ -214,6 +216,7 @@ studentRouter.post(
       durationMin: test.durationMin,
       expiresAt: attempt.expiresAt,
       serverNow: now,
+      resumed: !isNewAttempt,
       violationCount,
       maxWarnings: MAX_TAB_WARNINGS,
       questions,
