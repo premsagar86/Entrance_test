@@ -4,7 +4,7 @@
  * Failures are logged (reason codes only, never the secret or the token) so they show up in the host's logs.
  */
 export async function verifyTurnstile(token: string | undefined, ip: string): Promise<boolean> {
-  const secret = process.env.TURNSTILE_SECRET;
+  const secret = process.env.TURNSTILE_SECRET?.trim();
   if (!secret) {
     if (process.env.NODE_ENV === "production") console.error("[turnstile] TURNSTILE_SECRET is not set; rejecting the request.");
     return process.env.NODE_ENV !== "production";

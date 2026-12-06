@@ -5,8 +5,6 @@ import { env } from "../lib/env.js";
 import { HttpError, assertSameOrigin, requireAdmin } from "../lib/auth.js";
 import { parseJson, parseParam, readBodyText, route } from "../lib/http.js";
 import { audit } from "../lib/audit.js";
-import { announcementStatus } from "../lib/announcements.js";
-import { announcementFields, endAfterStart } from "../lib/announcement-schema.js";
 import { MISSING_DOB_HASH, hashDob, normalizeDob, parseImportDob } from "../lib/crypto.js";
 import { MAX_IMPORT_BYTES, parseStudentImportCsv } from "../lib/student-import.js";
 import { PASS_PERCENT } from "../lib/results.js";
@@ -14,18 +12,6 @@ import { PASS_PERCENT } from "../lib/results.js";
 export const adminCoreRouter = Router();
 
 const idSchema = z.string().min(1).max(40);
-const annCreateSchema = z.strictObject(announcementFields).refine(endAfterStart, "End must be after the start");
-const annPatchSchema = z
-  .strictObject({
-    title: announcementFields.title.optional(),
-    body: announcementFields.body.optional(),
-    type: announcementFields.type.optional(),
-    audience: announcementFields.audience.optional(),
-    startsAt: announcementFields.startsAt,
-    endsAt: announcementFields.endsAt,
-    isActive: announcementFields.isActive,
-  })
-  .refine(endAfterStart, "End must be after the start");
 
 const studentCreateSchema = z.strictObject({
   email: z.email().max(254),
@@ -153,81 +139,6 @@ adminCoreRouter.get(
     ]);
     const items = groups.filter((g) => g.batch && g.batch.trim()).map((g) => ({ name: g.batch as string, count: g._count._all }));
     return res.json({ items, total });
-  }),
-);
-
-adminCoreRouter.get(
-  "/announcements",
-  route(async (req, res) => {
-    await requireAdmin(req);
-    const items = await db.announcement.findMany({ orderBy: { createdAt: "desc" }, take: 200 });
-    return res.json({ items: items.map((a) => ({ ...a, status: announcementStatus(a) })) });
-  }),
-);
-
-adminCoreRouter.post(
-  "/announcements",
-  route(async (req, res) => {
-    const admin = await requireAdmin(req);
-    const b = parseJson(req, annCreateSchema);
-    const a = await db.announcement.create({
-      data: {
-        title: b.title,
-        body: b.body,
-        type: b.type,
-        audience: b.audience,
-        startsAt: b.startsAt ? new Date(b.startsAt) : null,
-        endsAt: b.endsAt ? new Date(b.endsAt) : null,
-        isActive: b.isActive ?? true,
-        createdBy: admin.userId,
-      },
-      select: { id: true },
-    });
-    await audit(`admin:${admin.userId}`, "announcement.create", { id: a.id, type: b.type, audience: b.audience });
-    return res.status(201).json({ id: a.id });
-  }),
-);
-
-adminCoreRouter.patch(
-  "/announcements/:id",
-  route(async (req, res) => {
-    const admin = await requireAdmin(req);
-    const id = parseParam(idSchema, req.params.id);
-    const b = parseJson(req, annPatchSchema);
-    const existing = await db.announcement.findUnique({ where: { id }, select: { startsAt: true, endsAt: true } });
-    if (!existing) return res.status(404).json({ error: "Not found" });
-
-    const start = b.startsAt === undefined ? existing.startsAt : b.startsAt ? new Date(b.startsAt) : null;
-    const end = b.endsAt === undefined ? existing.endsAt : b.endsAt ? new Date(b.endsAt) : null;
-    if (start && end && end <= start) return res.status(400).json({ error: "End must be after the start" });
-
-    await db.announcement.update({
-      where: { id },
-      data: {
-        ...(b.title !== undefined && { title: b.title }),
-        ...(b.body !== undefined && { body: b.body }),
-        ...(b.type !== undefined && { type: b.type }),
-        ...(b.audience !== undefined && { audience: b.audience }),
-        ...(b.isActive !== undefined && { isActive: b.isActive }),
-        ...(b.startsAt !== undefined && { startsAt: start }),
-        ...(b.endsAt !== undefined && { endsAt: end }),
-      },
-    });
-    await audit(`admin:${admin.userId}`, "announcement.update", { id });
-    return res.json({ ok: true });
-  }),
-);
-
-adminCoreRouter.delete(
-  "/announcements/:id",
-  route(async (req, res) => {
-    assertSameOrigin(req);
-    const admin = await requireAdmin(req);
-    const id = parseParam(idSchema, req.params.id);
-    const r = await db.announcement.deleteMany({ where: { id } });
-    if (r.count === 0) return res.status(404).json({ error: "Not found" });
-    await audit(`admin:${admin.userId}`, "announcement.delete", { id });
-    return res.json({ ok: true });
   }),
 );
 
@@ -398,6 +309,8 @@ adminCoreRouter.get(
       score: attempt.score,
       startedAt: attempt.startedAt,
       submittedAt: attempt.submittedAt,
+      violationCount: attempt.violationCount,
+      terminationReason: attempt.terminationReason,
       student: attempt.student,
       testTitle: attempt.test.title,
       questions: questions.map((q) => ({ ...q, selectedOption: picked.get(q.id) ?? null })),

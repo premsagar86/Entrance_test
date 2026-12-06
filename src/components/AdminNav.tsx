@@ -3,9 +3,10 @@
 import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { BookOpen, ChevronLeft, Compass, FileUp, GraduationCap, HelpCircle, Home, LayoutDashboard, Megaphone, Menu, Trophy, User, Users, X, type LucideIcon } from "lucide-react";
+import { BookOpen, ChevronLeft, Compass, FileUp, GraduationCap, HelpCircle, Home, LayoutDashboard, Menu, Trophy, User, Users, X, type LucideIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { prefetchApi } from "@/lib/client-api";
+import { useTabGuard } from "@/lib/tab-guard";
 import { HoverMenu, HoverMenuItem } from "@/components/HoverMenu";
 import { LogoutButton } from "@/components/LogoutButton";
 import { SPRING_SOFT, SPRING_UI } from "@/components/motion";
@@ -24,13 +25,11 @@ const ADMIN_ITEMS: NavItem[] = [
   { href: "/admin/students", label: "Students", icon: Users },
   { href: "/admin/documents", label: "Documents", icon: FileUp },
   { href: "/admin/tests", label: "Tests", icon: BookOpen },
-  { href: "/admin/announcements", label: "Announcements", icon: Megaphone },
 ];
 
 const STUDENT_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
   { href: "/results", label: "My Results", icon: Trophy, also: ["/result"] },
-  { href: "/announcements", label: "Announcements", icon: Megaphone },
   { href: "/profile", label: "Profile", icon: User },
   { href: "/help", label: "Help", icon: HelpCircle },
 ];
@@ -55,10 +54,8 @@ const ROUTE_API_PREFETCH: Record<string, string[]> = {
   "/admin/students": ["/api/admin/students?page=1&q="],
   "/admin/documents": ["/api/admin/documents"],
   "/admin/tests": ["/api/admin/tests"],
-  "/admin/announcements": ["/api/admin/announcements"],
-  "/dashboard": ["/api/student/tests", "/api/announcements"],
-  "/results": ["/api/student/results", "/api/announcements"],
-  "/announcements": ["/api/announcements?all=1"],
+  "/dashboard": ["/api/student/tests"],
+  "/results": ["/api/student/results"],
 };
 
 /** Full-height sidebar (collapsible on desktop, drawer on mobile) wrapping the page content. */
@@ -67,6 +64,7 @@ function PortalSidebar({ name: adminName, role, panelLabel, logoutTo, items, chi
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [open, setOpen] = useState(false);
+  useTabGuard("portal");
 
   const warmRoute = (href: string) => {
     router.prefetch(href);
@@ -150,20 +148,17 @@ function PortalSidebar({ name: adminName, role, panelLabel, logoutTo, items, chi
               <HoverMenuItem label="Students" href="/admin/students" icon={Users} />
               <HoverMenuItem label="Documents" href="/admin/documents" icon={FileUp} />
               <HoverMenuItem label="Tests" href="/admin/tests" icon={BookOpen} />
-              <HoverMenuItem label="Announcements" href="/admin/announcements" icon={Megaphone} />
             </HoverMenu>
             <HoverMenu label="Shortcuts" icon={BookOpen}>
               <HoverMenuItem label="Upload question paper" href="/admin/documents" icon={FileUp} />
               <HoverMenuItem label="Create or edit tests" href="/admin/tests" icon={BookOpen} />
               <HoverMenuItem label="Manage student roster" href="/admin/students" icon={Users} />
-              <HoverMenuItem label="Publish announcement" href="/admin/announcements" icon={Megaphone} />
             </HoverMenu>
           </>
         ) : (
           <HoverMenu label="Portal" icon={LayoutDashboard}>
             <HoverMenuItem label="Dashboard" href="/dashboard" icon={LayoutDashboard} />
             <HoverMenuItem label="My Results" href="/results" icon={Trophy} />
-            <HoverMenuItem label="Announcements" href="/announcements" icon={Megaphone} />
             <HoverMenuItem label="Profile" href="/profile" icon={User} />
           </HoverMenu>
         )}

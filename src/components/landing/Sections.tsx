@@ -1,9 +1,10 @@
 import Link from "next/link";
 import {
-  ArrowRight, BarChart3, Check, FileUp, Lock, Megaphone, Rocket, Save, ShieldCheck, TimerReset, Trophy, Users, Zap, type LucideIcon,
+  ArrowRight, BarChart3, Check, FileUp, Lock, Rocket, Save, ShieldCheck, TimerReset, Trophy, Users, Zap, type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/ui";
-import { Reveal } from "@/components/landing/Reveal";import type { Viewer } from "@/components/landing/Navbar";
+import { Reveal } from "@/components/landing/Reveal";
+import type { Viewer } from "@/components/landing/Navbar";
 
 function Heading({ kicker, title, text, center = true }: { kicker: string; title: string; text?: string; center?: boolean }) {
   return (
@@ -109,7 +110,7 @@ const FEATURES: { icon: LucideIcon; tone: keyof typeof TILE; title: string; text
   { icon: Save, tone: "emerald", title: "Autosave and resume", text: "Answers save as students go. A refresh or dropped connection picks up with the time that is left." },
   { icon: FileUp, tone: "blue", title: "Questions from documents", text: "Turn PDF, Word, Excel or text papers into a draft test, then fix any answer key before publishing." },
   { icon: BarChart3, tone: "violet", title: "Ranked results and export", text: "See every student's score in a ranked table, drill into answers, and export the results to CSV." },
-  { icon: Megaphone, tone: "rose", title: "Announcements", text: "Post notices, warnings, maintenance windows and release notes that students see in the portal." },
+  { icon: ShieldCheck, tone: "rose", title: "Focus & tab lock", text: "Requires a clean single-tab session and desktop fullscreen with 3-strike warning enforcement." },
   { icon: ShieldCheck, tone: "slate", title: "Secure by design", text: "Correct answers never leave the server before release. Logins are rate limited and admins verify with a one-time code." },
 ];
 

@@ -22,6 +22,8 @@ interface Result {
   testTitle: string;
   status: "SUBMITTED" | "EXPIRED";
   submittedAt: string | null;
+  violationCount?: number;
+  terminationReason?: string | null;
   released: boolean;
   score?: number;
   totalMarks?: number;
@@ -94,7 +96,10 @@ export function ResultView({ attemptId }: { attemptId: string }) {
               <Clock className="h-6 w-6" />
             </span>
             <div>
-              <h1 className="text-lg font-semibold text-slate-900">{data.testTitle}</h1>
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-lg font-semibold text-slate-900">{data.testTitle}</h1>
+                {data.terminationReason === "MAX_TAB_VIOLATIONS" && <Badge tone="red">Auto-submitted after tab-switch limit</Badge>}
+              </div>
               <p className="mt-1 text-sm text-slate-600">Your test was submitted on {formatDate(data.submittedAt)}. Your result has not been released yet. Please check back later.</p>
             </div>
           </div>
@@ -115,7 +120,10 @@ export function ResultView({ attemptId }: { attemptId: string }) {
         {great && <div className="pointer-events-none absolute -right-16 -top-16 h-56 w-56 rounded-full bg-emerald-300/20 blur-3xl" />}
         <div className="relative flex flex-wrap items-center justify-between gap-2">
           <h1 className="text-xl font-bold tracking-tight text-slate-900">{data.testTitle}</h1>
-          {data.status === "EXPIRED" && <Badge tone="amber">Auto-submitted when time ran out</Badge>}
+          <div className="flex flex-wrap items-center gap-2">
+            {data.terminationReason === "MAX_TAB_VIOLATIONS" && <Badge tone="red">Auto-submitted after tab-switch limit</Badge>}
+            {data.status === "EXPIRED" && <Badge tone="amber">Auto-submitted when time ran out</Badge>}
+          </div>
         </div>
         <div className="relative mt-6 flex flex-wrap items-center gap-8">
           <div role="img" aria-label={`${pct}%`} className="relative h-36 w-36">

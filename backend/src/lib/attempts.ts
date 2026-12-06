@@ -16,6 +16,7 @@ export interface FinalResult {
   wrong: number;
   unanswered: number;
   submittedAt: Date;
+  terminationReason: string | null;
   holdResults?: boolean;
   resultsReleasedAt?: Date | null;
 }
@@ -27,6 +28,8 @@ export interface FinalizeOptions {
   decideFromDeadline?: boolean;
   /** Record an audit_log entry in the same statement when transitioning from IN_PROGRESS. */
   auditAction?: string;
+  /** Reason stored when finalized (e.g. USER_SUBMIT, EXPIRED, MAX_TAB_VIOLATIONS). */
+  terminationReason?: string;
 }
 
 /**
@@ -45,6 +48,7 @@ export async function finalizeAttempt(
   const studentFilter = opts.studentId ?? null;
   const auditAction = opts.auditAction ?? null;
   const decideFromDeadline = opts.decideFromDeadline ?? false;
+  const reasonArg = opts.terminationReason ?? (finalStatus === "EXPIRED" ? "EXPIRED" : "USER_SUBMIT");
 
   const rows = await db.$queryRaw<
     Array<{
@@ -57,6 +61,7 @@ export async function finalizeAttempt(
       wrong: number;
       unanswered: number;
       submittedAt: Date;
+      terminationReason: string | null;
       holdResults: boolean;
       resultsReleasedAt: Date | null;
     }>
@@ -70,6 +75,7 @@ export async function finalizeAttempt(
         a.score,
         a.submitted_at,
         a.expires_at,
+        a.termination_reason,
         t.negative_marking,
         t.hold_results,
         t.results_released_at,
@@ -78,7 +84,12 @@ export async function finalizeAttempt(
           WHEN ${decideFromDeadline} THEN
             CASE WHEN a.expires_at < ${graceCutoff} THEN 'EXPIRED' ELSE 'SUBMITTED' END
           ELSE ${finalStatus}::text
-        END AS target_status
+        END AS target_status,
+        CASE
+          WHEN a.status <> 'IN_PROGRESS' THEN a.termination_reason
+          WHEN ${decideFromDeadline} AND a.expires_at < ${graceCutoff} THEN 'EXPIRED'
+          ELSE ${reasonArg}::text
+        END AS target_reason
       FROM attempts a
       JOIN tests t ON t.id = a.test_id
       WHERE a.id = ${attemptId}
@@ -126,7 +137,8 @@ export async function finalizeAttempt(
       SET
         status = l.target_status::"AttemptStatus",
         score = s.final_score,
-        submitted_at = ${now}
+        submitted_at = ${now},
+        termination_reason = l.target_reason
       FROM locked l, summary s
       WHERE l.status = 'IN_PROGRESS'
         AND a.id = l.id
@@ -137,7 +149,7 @@ export async function finalizeAttempt(
         ${auditId},
         'student:' || l.student_id,
         ${auditAction}::text,
-        jsonb_build_object('attemptId', l.id, 'status', l.target_status),
+        jsonb_build_object('attemptId', l.id, 'status', l.target_status, 'reason', l.target_reason),
         ${now}
       FROM locked l
       WHERE l.status = 'IN_PROGRESS'
@@ -153,6 +165,7 @@ export async function finalizeAttempt(
       s.wrong,
       s.unanswered,
       COALESCE(CASE WHEN l.status = 'IN_PROGRESS' THEN ${now} ELSE l.submitted_at END, ${now}) AS "submittedAt",
+      l.target_reason AS "terminationReason",
       l.hold_results AS "holdResults",
       l.results_released_at AS "resultsReleasedAt"
     FROM locked l

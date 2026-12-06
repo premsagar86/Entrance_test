@@ -1,17 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { AlertTriangle, Bookmark, CheckCircle2, Check, ChevronLeft, ChevronRight, Clock, CloudOff, Loader2, Send } from "lucide-react";
+import { AlertTriangle, Bookmark, CheckCircle2, Check, ChevronLeft, ChevronRight, Clock, CloudOff, Loader2, Maximize2, Send, ShieldAlert } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { api, errorMessage, peekApi, type ApiResult } from "@/lib/client-api";
 import type { EventType } from "@/lib/attempt-events";
 import { clearPendingAnswers, mergeRecoveredAnswers, readPendingAnswers, writePendingAnswers } from "@/lib/pending-answers";
+import { useTabGuard } from "@/lib/tab-guard";
 import { Button, Spinner } from "@/components/admin";
 import { Modal } from "@/components/Modal";
 import { SPRING_SOFT, SPRING_UI, SpringIn } from "@/components/motion";
 import { ErrorText, Logo } from "@/components/ui";
+
+const emptySubscribe = () => () => {};
 
 interface TestInfo {
   id: string;
@@ -34,8 +37,22 @@ interface StartResponse {
   title: string;
   expiresAt: string;
   serverNow: number;
+  violationCount?: number;
+  maxWarnings?: number;
   questions: RunQuestion[];
   answers: Record<string, number | null>;
+}
+
+const DEFAULT_MAX_WARNINGS = 3;
+const VIOLATION_COOLDOWN_MS = 1500;
+
+function needsDesktopFullscreen(): boolean {
+  if (typeof window === "undefined" || typeof document === "undefined") return false;
+  return (
+    Boolean(document.documentElement.requestFullscreen) &&
+    !window.matchMedia("(pointer: coarse)").matches &&
+    window.innerWidth >= 768
+  );
 }
 
 type Phase = "loading" | "intro" | "blocked" | "starting" | "running" | "submitting";
@@ -87,6 +104,12 @@ export function TestRunner({ testId }: { testId: string }) {
   const [save, setSave] = useState<SaveState>("saved");
   const [confirming, setConfirming] = useState(false);
   const [submitError, setSubmitError] = useState("");
+  const [warnings, setWarnings] = useState(0);
+  const [maxWarnings, setMaxWarnings] = useState(DEFAULT_MAX_WARNINGS);
+  const [warningModal, setWarningModal] = useState<{ count: number; max: number; reason: string; needsFullscreen: boolean } | null>(null);
+  const [guardNotice, setGuardNotice] = useState("");
+  const [submitMode, setSubmitMode] = useState<"manual" | "expired" | "violations">("manual");
+  const desktopFullscreen = useSyncExternalStore(emptySubscribe, needsDesktopFullscreen, () => false);
 
   const offset = useRef(0); // serverNow - clientNow, so the timer follows the server clock
   const pending = useRef(new Map<string, number | null>());
@@ -98,6 +121,56 @@ export function TestRunner({ testId }: { testId: string }) {
   const failures = useRef(0);
   const nextTry = useRef(0);
   const submitting = useRef(false);
+  const lastViolationAt = useRef(0);
+  const warningsRef = useRef(0);
+  const maxWarningsRef = useRef(DEFAULT_MAX_WARNINGS);
+  const violationSubmitted = useRef(false);
+  const reportViolationRef = useRef<(type: EventType, reason: string) => void>(() => {});
+
+  const { extraTabs, requestCloseOtherTabs } = useTabGuard("exam", {
+    testId,
+    enabled: phase !== "blocked" && phase !== "submitting",
+    onExtraTabOpened: () => {
+      if (phase === "running") {
+        reportViolationRef.current("DUPLICATE_TAB", "Another platform tab was opened during the exam.");
+      }
+    },
+  });
+
+  const begin = useCallback(async (jitter = false) => {
+    setPhase("starting");
+    setError("");
+    // Short start-burst spread without a multi-second stall on click.
+    if (jitter) await sleep(Math.random() * 400);
+    const res = await withRetry(() => api<StartResponse>("POST", `/api/student/tests/${testId}/start`));
+    if (!res.ok) {
+      const finished = (res.data as { finished?: boolean; attemptId?: string }).finished;
+      if (finished && (res.data as { attemptId?: string }).attemptId) return router.replace(`/result/${(res.data as { attemptId: string }).attemptId}`);
+      setError(errorMessage(res, "Could not start the test."));
+      return setPhase("blocked");
+    }
+    const d = res.data;
+    offset.current = d.serverNow - Date.now();
+    attemptRef.current = d.attemptId;
+    const initialWarnings = d.violationCount ?? 0;
+    const serverMax = d.maxWarnings ?? DEFAULT_MAX_WARNINGS;
+    warningsRef.current = initialWarnings;
+    maxWarningsRef.current = serverMax;
+    setWarnings(initialWarnings);
+    setMaxWarnings(serverMax);
+    const { merged, recovered } = mergeRecoveredAnswers(
+      d.answers ?? {},
+      readPendingAnswers(d.attemptId),
+      d.questions.map((x) => x.id),
+    );
+    pending.current = recovered;
+    writePendingAnswers(d.attemptId, recovered);
+    setQuestions(d.questions);
+    setAnswers(merged);
+    setSave(recovered.size > 0 ? "unsaved" : "saved");
+    setExpiresAt(new Date(d.expiresAt).getTime());
+    setPhase("running");
+  }, [router, testId]);
 
   // ---- load test info (decides which screen to show) ----
   useEffect(() => {
@@ -109,7 +182,11 @@ export function TestRunner({ testId }: { testId: string }) {
         return true;
       }
       if (t.state === "in_progress") {
-        void begin();
+        if (!needsDesktopFullscreen() || Boolean(document.fullscreenElement)) {
+          void begin();
+        } else {
+          setPhase("intro");
+        }
         return true;
       }
       setPhase(t.state === "open" ? "intro" : "blocked");
@@ -140,33 +217,21 @@ export function TestRunner({ testId }: { testId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [testId]);
 
-  async function begin(jitter = false) {
-    setPhase("starting");
-    setError("");
-    // Short start-burst spread without a multi-second stall on click.
-    if (jitter) await sleep(Math.random() * 400);
-    const res = await withRetry(() => api<StartResponse>("POST", `/api/student/tests/${testId}/start`));
-    if (!res.ok) {
-      const finished = (res.data as { finished?: boolean; attemptId?: string }).finished;
-      if (finished && (res.data as { attemptId?: string }).attemptId) return router.replace(`/result/${(res.data as { attemptId: string }).attemptId}`);
-      setError(errorMessage(res, "Could not start the test."));
-      return setPhase("blocked");
+  async function enterFullscreenAndStart() {
+    setGuardNotice("");
+    if (extraTabs > 0) {
+      setGuardNotice(`Close ${extraTabs} other open platform tab${extraTabs === 1 ? "" : "s"} before starting.`);
+      return;
     }
-    const d = res.data;
-    offset.current = d.serverNow - Date.now();
-    attemptRef.current = d.attemptId;
-    const { merged, recovered } = mergeRecoveredAnswers(
-      d.answers ?? {},
-      readPendingAnswers(d.attemptId),
-      d.questions.map((x) => x.id),
-    );
-    pending.current = recovered;
-    writePendingAnswers(d.attemptId, recovered);
-    setQuestions(d.questions);
-    setAnswers(merged);
-    setSave(recovered.size > 0 ? "unsaved" : "saved");
-    setExpiresAt(new Date(d.expiresAt).getTime());
-    setPhase("running");
+    if (needsDesktopFullscreen() && !document.fullscreenElement) {
+      try {
+        await document.documentElement.requestFullscreen();
+      } catch {
+        setGuardNotice("Fullscreen permission is required on desktop to start and take this test.");
+        return;
+      }
+    }
+    void begin(info?.state !== "in_progress");
   }
 
   // ---- autosave ----
@@ -260,6 +325,9 @@ export function TestRunner({ testId }: { testId: string }) {
       // 409 = already finished by the server; either way the result page is the right place to go.
       if (res.ok || res.status === 409) {
         clearPendingAnswers(attemptRef.current);
+        if (typeof document !== "undefined" && document.fullscreenElement) {
+          void document.exitFullscreen().catch(() => {});
+        }
         return void router.replace(`/result/${attemptRef.current}`);
       }
       if (!auto && i >= 3) {
@@ -281,6 +349,7 @@ export function TestRunner({ testId }: { testId: string }) {
       setRemaining(left);
       if (left <= 0 && !autoSubmitted.current) {
         autoSubmitted.current = true;
+        setSubmitMode("expired");
         submit();
       }
     };
@@ -300,29 +369,93 @@ export function TestRunner({ testId }: { testId: string }) {
     return () => window.removeEventListener("beforeunload", h);
   }, [phase]);
 
-  // ---- integrity log: tab switches / window blur (batched, best effort, never blocks the test) ----
+  // ---- integrity log & 3-warning enforcement (autosave & auto-submit on 4th violation) ----
+  const reportViolation = useCallback(
+    async (type: EventType, reason: string) => {
+      if (phase !== "running" || !attemptRef.current || submitting.current || violationSubmitted.current) return;
+      const now = Date.now();
+      if (now - lastViolationAt.current < VIOLATION_COOLDOWN_MS) return;
+      lastViolationAt.current = now;
+
+      // Always flush pending answers first so no work is lost on warning or forced submit.
+      void flush(true, true);
+
+      const optimisticCount = warningsRef.current + 1;
+      warningsRef.current = optimisticCount;
+      setWarnings(optimisticCount);
+
+      const res = await api<{ violationCount?: number; maxWarnings?: number; autoSubmitted?: boolean }>(
+        "POST",
+        `/api/student/attempts/${attemptRef.current}/events`,
+        { type },
+        { keepalive: true },
+      );
+
+      const count = res.ok && typeof res.data.violationCount === "number" ? res.data.violationCount : optimisticCount;
+      const max = res.ok && typeof res.data.maxWarnings === "number" ? res.data.maxWarnings : maxWarningsRef.current;
+      warningsRef.current = count;
+      maxWarningsRef.current = max;
+      setWarnings(count);
+      setMaxWarnings(max);
+
+      if ((res.ok && res.data.autoSubmitted) || count > max) {
+        violationSubmitted.current = true;
+        autoSubmitted.current = true;
+        setSubmitMode("violations");
+        setWarningModal(null);
+        await submit();
+        return;
+      }
+
+      setWarningModal({
+        count,
+        max,
+        reason,
+        needsFullscreen: needsDesktopFullscreen() && !document.fullscreenElement,
+      });
+    },
+    [phase, flush, submit],
+  );
+
+  useEffect(() => {
+    reportViolationRef.current = (type, reason) => {
+      void reportViolation(type, reason);
+    };
+  }, [reportViolation]);
+
   useEffect(() => {
     if (phase !== "running") return;
-    const record = (type: EventType) => {
-      if (!attemptRef.current || pendingEvents.current.length >= 50) return;
-      pendingEvents.current.push(type);
+    const onVis = () => {
+      if (document.visibilityState === "hidden") {
+        void reportViolation("TAB_HIDDEN", "You switched away from the exam tab.");
+      } else if (attemptRef.current && pendingEvents.current.length < 50) {
+        pendingEvents.current.push("TAB_VISIBLE");
+      }
     };
-    const onVis = () => record(document.visibilityState === "hidden" ? "TAB_HIDDEN" : "TAB_VISIBLE");
     const onBlur = () => {
-      if (document.visibilityState !== "hidden") record("WINDOW_BLUR");
+      if (document.visibilityState !== "hidden") {
+        void reportViolation("WINDOW_BLUR", "The exam window lost focus.");
+      }
+    };
+    const onFullscreenChange = () => {
+      if (needsDesktopFullscreen() && !document.fullscreenElement) {
+        void reportViolation("FULLSCREEN_EXIT", "You exited fullscreen mode.");
+      }
     };
     const onHide = () => void flushEvents(true);
     const t = setInterval(() => void flushEvents(), EVENTS_FLUSH_MS);
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("blur", onBlur);
+    document.addEventListener("fullscreenchange", onFullscreenChange);
     window.addEventListener("pagehide", onHide);
     return () => {
       clearInterval(t);
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("blur", onBlur);
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
       window.removeEventListener("pagehide", onHide);
     };
-  }, [phase, flushEvents]);
+  }, [phase, flushEvents, reportViolation]);
 
   function choose(qid: string, idx: number | null) {
     setAnswers((a) => ({ ...a, [qid]: idx }));
@@ -364,13 +497,43 @@ export function TestRunner({ testId }: { testId: string }) {
           <h2 className="mt-6 text-sm font-semibold">Before you begin</h2>
           <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-slate-600">
             <li>You can attempt this test <strong>only once</strong>. The timer starts as soon as you press Start.</li>
-            <li>Your answers save automatically. If you refresh or lose connection, reopen the test to continue with the time left.</li>
-            <li>Use the question palette to jump between questions and mark ones to review.</li>
-            <li>The test submits automatically when time runs out.</li>
+            <li>Close all other tabs of this site before starting. Opening extra tabs during the exam is not allowed.</li>
+            {desktopFullscreen && <li>On desktop, <strong>fullscreen mode is required</strong> to start and complete the test.</li>}
+            <li>Do not switch tabs or leave the exam window: you get <strong>{maxWarnings} warnings</strong>; on the <strong>{maxWarnings + 1}th violation</strong>, your answers will autosave and submit automatically.</li>
+            <li>Your answers save automatically. The test also submits automatically when time runs out.</li>
             {info.endAt && <li>This test closes at {new Date(info.endAt).toLocaleString()}; your time is capped by that.</li>}
           </ul>
-          <div className="mt-7 flex gap-3">
-            <Button variant="primary" className="flex-1" onClick={() => void begin(true)}>Start test</Button>
+
+          {extraTabs > 0 && (
+            <div role="alert" className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-950">
+              <p className="flex items-center gap-2 font-semibold">
+                <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600" />
+                {extraTabs} extra platform tab{extraTabs === 1 ? " is" : "s are"} still open
+              </p>
+              <p className="mt-1 text-xs text-amber-900/90">Close every other tab of this platform to unlock Start test.</p>
+              <Button small className="mt-2.5" onClick={requestCloseOtherTabs}>
+                Close other tabs
+              </Button>
+            </div>
+          )}
+
+          {guardNotice && (
+            <div className="mt-4">
+              <ErrorText message={guardNotice} />
+            </div>
+          )}
+
+          <div className="mt-6 flex flex-wrap gap-3">
+            <Button variant="primary" className="flex-1" disabled={extraTabs > 0} onClick={() => void enterFullscreenAndStart()}>
+              {desktopFullscreen && <Maximize2 className="h-4 w-4" />}
+              {info.state === "in_progress"
+                ? desktopFullscreen
+                  ? "Resume in fullscreen"
+                  : "Continue test"
+                : desktopFullscreen
+                  ? "Enter fullscreen & start"
+                  : "Start test"}
+            </Button>
             <Link href="/dashboard" className="inline-flex h-10 items-center rounded-lg border border-slate-300 px-4 text-sm font-medium hover:bg-slate-50">Not now</Link>
           </div>
         </div>
@@ -390,6 +553,11 @@ export function TestRunner({ testId }: { testId: string }) {
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4">
           <p className="min-w-0 flex-1 truncate text-sm font-semibold">{info?.title}</p>
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+            {warnings > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2 py-1 font-mono text-xs font-semibold text-amber-900" title="Tab-switch warnings used">
+                <ShieldAlert className="h-3.5 w-3.5 text-amber-600" /> {warnings}/{maxWarnings}
+              </span>
+            )}
             <SaveBadge state={save} />
             <div
               role="timer"
@@ -510,7 +678,13 @@ export function TestRunner({ testId }: { testId: string }) {
       </div>
 
       <Modal open={confirming || phase === "submitting"} onClose={() => { setConfirming(false); setSubmitError(""); }} dismissible={phase !== "submitting"} label="Submit test">
-        <h2 className="text-lg font-semibold">{autoSubmitted.current ? "Time is up, submitting..." : "Submit your test?"}</h2>
+        <h2 className="text-lg font-semibold">
+          {submitMode === "violations"
+            ? "Warning limit exceeded — autosaving & submitting..."
+            : submitMode === "expired"
+              ? "Time is up, submitting..."
+              : "Submit your test?"}
+        </h2>
         <ul className="mt-3 space-y-1 text-sm text-slate-600">
           <li className="flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" /> {answered} answered</li>
           <li className={`flex items-center gap-2 ${unanswered ? "font-medium text-amber-700" : ""}`}><AlertTriangle className="h-4 w-4" /> {unanswered} not answered</li>
@@ -522,6 +696,52 @@ export function TestRunner({ testId }: { testId: string }) {
           <Button variant="primary" className="flex-1" busy={phase === "submitting"} onClick={() => void submit()}>Yes, submit</Button>
           <Button data-autofocus disabled={phase === "submitting"} className={phase === "submitting" ? "hidden" : ""} onClick={() => { setConfirming(false); setSubmitError(""); }}>Go back</Button>
         </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(warningModal) && phase === "running"}
+        onClose={() => {}}
+        dismissible={false}
+        label="Exam focus warning"
+      >
+        {warningModal && (
+          <div className="space-y-4">
+            <div className="flex items-center gap-3 text-amber-700">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-amber-100">
+                <ShieldAlert className="h-5 w-5 text-amber-600" />
+              </span>
+              <div>
+                <p className="font-mono text-xs font-semibold uppercase tracking-wider text-amber-600">
+                  Warning {warningModal.count} of {warningModal.max}
+                </p>
+                <h2 className="text-lg font-semibold text-slate-900">Stay inside the test</h2>
+              </div>
+            </div>
+            <p className="text-sm text-slate-600">{warningModal.reason}</p>
+            <p className="rounded-lg bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
+              {warningModal.count >= warningModal.max
+                ? `Final warning (${warningModal.count}/${warningModal.max}). Next time you leave or switch tabs, your test will automatically save and submit.`
+                : `Your answers are saved. After ${warningModal.max} warnings, the ${warningModal.max + 1}th violation will autosave and submit your test.`}
+            </p>
+            <Button
+              data-autofocus
+              variant="primary"
+              className="w-full"
+              onClick={async () => {
+                if (needsDesktopFullscreen() && !document.fullscreenElement) {
+                  try {
+                    await document.documentElement.requestFullscreen();
+                  } catch {
+                    return;
+                  }
+                }
+                setWarningModal(null);
+              }}
+            >
+              {warningModal.needsFullscreen ? "Re-enter fullscreen & continue" : "Return to test"}
+            </Button>
+          </div>
+        )}
       </Modal>
     </div>
   );

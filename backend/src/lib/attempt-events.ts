@@ -1,8 +1,17 @@
 import { z } from "zod";
 import { envInt } from "./env.js";
 
-export const EVENT_TYPES = ["TAB_HIDDEN", "TAB_VISIBLE", "WINDOW_BLUR", "FULLSCREEN_EXIT"] as const;
+export const EVENT_TYPES = ["TAB_HIDDEN", "TAB_VISIBLE", "WINDOW_BLUR", "FULLSCREEN_EXIT", "DUPLICATE_TAB"] as const;
 export type EventType = (typeof EVENT_TYPES)[number];
+
+const VIOLATION_SET = new Set<string>(["TAB_HIDDEN", "WINDOW_BLUR", "FULLSCREEN_EXIT", "DUPLICATE_TAB"]);
+
+export function isViolationEvent(type: string): boolean {
+  return VIOLATION_SET.has(type);
+}
+
+/** Student receives 3 warnings; the 4th violation triggers automatic save & submit. */
+export const MAX_TAB_WARNINGS = envInt("MAX_TAB_WARNINGS", 3, 1);
 
 export const eventSchema = z.strictObject({ type: z.enum(EVENT_TYPES) });
 export const eventBatchSchema = z.union([

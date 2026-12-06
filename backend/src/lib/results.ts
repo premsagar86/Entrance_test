@@ -20,6 +20,8 @@ export interface ResultRow {
   status: "SUBMITTED" | "EXPIRED";
   submittedAt: string | null;
   timeTakenSec: number | null;
+  violationCount: number;
+  terminationReason: string | null;
 }
 
 export interface PersonRow {
@@ -100,6 +102,8 @@ export async function loadTestResults(testId: string): Promise<TestResults | nul
       status: a.status as "SUBMITTED" | "EXPIRED",
       submittedAt: a.submittedAt ? a.submittedAt.toISOString() : null,
       timeTakenSec: a.submittedAt ? Math.max(0, Math.round((a.submittedAt.getTime() - a.startedAt.getTime()) / 1000)) : null,
+      violationCount: a.violationCount,
+      terminationReason: a.terminationReason,
     };
   });
   // Higher score first; on equal scores the faster finisher is listed first.

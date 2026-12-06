@@ -86,11 +86,6 @@ function invalidateAfterMutation(url: string) {
     invalidateApiCache("/api/admin/tests");
     return;
   }
-  if (url.startsWith("/api/admin/announcements") || url.startsWith("/api/announcements")) {
-    invalidateApiCache("/api/admin/announcements");
-    invalidateApiCache("/api/announcements");
-    return;
-  }
   if (url.startsWith("/api/admin/attempts")) {
     invalidateApiCache("/api/admin/tests");
     invalidateApiCache("/api/admin/attempts");

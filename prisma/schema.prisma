@@ -182,18 +182,20 @@ model TestAssignment {
 }
 
 model Attempt {
-  id          String        @id @default(cuid())
-  testId      String        @map("test_id")
-  studentId   String        @map("student_id")
-  test        Test          @relation(fields: [testId], references: [id])
-  student     Student       @relation(fields: [studentId], references: [id])
-  startedAt   DateTime      @default(now()) @map("started_at")
-  expiresAt   DateTime      @map("expires_at")
-  submittedAt DateTime?     @map("submitted_at")
-  score       Int?
-  status      AttemptStatus @default(IN_PROGRESS)
-  answers     Answer[]
-  events      AttemptEvent[]
+  id                String        @id @default(cuid())
+  testId            String        @map("test_id")
+  studentId         String        @map("student_id")
+  test              Test          @relation(fields: [testId], references: [id])
+  student           Student       @relation(fields: [studentId], references: [id])
+  startedAt         DateTime      @default(now()) @map("started_at")
+  expiresAt         DateTime      @map("expires_at")
+  submittedAt       DateTime?     @map("submitted_at")
+  score             Int?
+  status            AttemptStatus @default(IN_PROGRESS)
+  violationCount    Int           @default(0) @map("violation_count")
+  terminationReason String?       @map("termination_reason")
+  answers           Answer[]
+  events            AttemptEvent[]
 
   @@unique([testId, studentId])
   @@index([studentId])

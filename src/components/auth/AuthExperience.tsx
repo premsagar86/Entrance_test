@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, GraduationCap } from "lucide-react";
 import { animate, motion, useMotionValue, useMotionValueEvent, useTransform } from "motion/react";
-import { Announcements } from "@/components/Announcements";
 import { SPRING_BLADE, SPRING_SOFT, SPRING_UI } from "@/components/motion";
 import { StudentLoginForm } from "@/components/auth/StudentLoginForm";
 import { AdminLoginForm } from "@/components/auth/AdminLoginForm";
@@ -93,7 +92,6 @@ export function AuthExperience({ initial }: { initial: Mode }) {
       </div>
 
       <div className="w-full max-w-4xl">
-        <Announcements />
         <motion.div
           initial={{ opacity: 0, y: 20, scale: 0.985 }}
           animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -121,7 +119,7 @@ export function AuthExperience({ initial }: { initial: Mode }) {
                     kicker="Student portal"
                     line="Welcome"
                     accent="back."
-                    text="Your tests, results and announcements are exactly where you left them."
+                    text="Your tests and results are exactly where you left them."
                   />
                 </motion.div>
                 <motion.div

@@ -1,0 +1,3 @@
+ALTER TABLE "attempts"
+  ADD COLUMN IF NOT EXISTS "violation_count" INTEGER NOT NULL DEFAULT 0,
+  ADD COLUMN IF NOT EXISTS "termination_reason" TEXT;

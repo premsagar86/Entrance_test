@@ -24,7 +24,7 @@ export function middleware(req: NextRequest) {
   // Coarse guard only; every handler re-checks the session.
   const p = req.nextUrl.pathname;
   const needsAdmin = p.startsWith("/admin") && p !== "/admin/login";
-  const needsStudent = /^\/(dashboard|test|result|results|profile|announcements|help)(\/|$)/.test(p);
+  const needsStudent = /^\/(dashboard|test|result|results|profile|help)(\/|$)/.test(p);
   if (needsAdmin && !req.cookies.has(AUTH_COOKIE_NAMES.ADMIN)) {
     return NextResponse.redirect(new URL("/admin/login", req.url));
   }

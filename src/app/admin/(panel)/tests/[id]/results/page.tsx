@@ -27,6 +27,8 @@ interface Row {
   status: "SUBMITTED" | "EXPIRED";
   submittedAt: string | null;
   timeTakenSec: number | null;
+  violationCount?: number;
+  terminationReason?: string | null;
 }
 interface Person {
   studentId: string;
@@ -49,6 +51,8 @@ interface Detail {
   status: string;
   startedAt: string;
   submittedAt: string | null;
+  violationCount?: number;
+  terminationReason?: string | null;
   questions: { id: string; text: string; options: string[]; correctOption: number | null; selectedOption: number | null; order: number }[];
 }
 
@@ -292,6 +296,11 @@ export default function ResultsPage() {
                             <span className="font-mono">C/W/S: {r.correct}/{r.wrong}/{r.skipped}</span>
                             <span>{mins(r.timeTakenSec)}</span>
                             {r.batch && <Badge tone="blue">{r.batch}</Badge>}
+                            {r.terminationReason === "MAX_TAB_VIOLATIONS" ? (
+                              <Badge tone="red">Tab limit ({r.violationCount ?? 4})</Badge>
+                            ) : (r.violationCount ?? 0) > 0 ? (
+                              <Badge tone="amber">{r.violationCount} warnings</Badge>
+                            ) : null}
                           </div>
                         </div>
                         <ChevronRight className={`mt-1 h-4 w-4 shrink-0 text-slate-400 transition-transform duration-200 ${isOpen ? "rotate-90 text-brand-600" : ""}`} />
@@ -348,7 +357,17 @@ export default function ResultsPage() {
                           </div>
                         </td>
                         <td className="font-mono text-xs text-slate-600">{r.correct} / {r.wrong} / {r.skipped}</td>
-                        <td>{mins(r.timeTakenSec)} {r.status === "EXPIRED" && <Badge tone="amber">auto</Badge>}</td>
+                        <td>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span>{mins(r.timeTakenSec)}</span>
+                            {r.status === "EXPIRED" && <Badge tone="amber">auto</Badge>}
+                            {r.terminationReason === "MAX_TAB_VIOLATIONS" ? (
+                              <Badge tone="red">tab limit ({r.violationCount ?? 4})</Badge>
+                            ) : (r.violationCount ?? 0) > 0 ? (
+                              <Badge tone="amber">{r.violationCount} warn</Badge>
+                            ) : null}
+                          </div>
+                        </td>
                         <td className="text-slate-500">{formatDate(r.submittedAt)}</td>
                         <td className="text-slate-400"><ChevronRight className={`h-4 w-4 transition-transform duration-300 ${open === r.attemptId ? "rotate-90 text-brand-600" : ""}`} /></td>
                       </tr>
@@ -454,7 +473,14 @@ function AttemptDetail({ attemptId, onReset }: { attemptId: string; onReset: () 
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <p className="text-sm text-slate-500">Started {formatDate(d.startedAt)}{d.submittedAt ? `, submitted ${formatDate(d.submittedAt)}` : ""}</p>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-sm text-slate-500">Started {formatDate(d.startedAt)}{d.submittedAt ? `, submitted ${formatDate(d.submittedAt)}` : ""}</p>
+          {d.terminationReason === "MAX_TAB_VIOLATIONS" ? (
+            <Badge tone="red">Auto-submitted after tab limit ({d.violationCount ?? 4} violations)</Badge>
+          ) : (d.violationCount ?? 0) > 0 ? (
+            <Badge tone="amber">{d.violationCount} tab-switch warnings</Badge>
+          ) : null}
+        </div>
         <Button small variant="ghost" onClick={onReset} className="text-red-600 hover:bg-red-50 hover:text-red-700">
           <RotateCcw className="h-3.5 w-3.5" /> Reset so they can retake
         </Button>

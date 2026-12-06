@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import { StudentSidebar } from "@/components/AdminNav";
-import { Announcements } from "@/components/Announcements";
 import { SpringIn } from "@/components/motion";
 import { ToastProvider } from "@/components/Toast";
 
@@ -11,7 +10,6 @@ export function AppShell({ name, children }: { name: string; children: ReactNode
     <StudentSidebar name={name}>
       <main className="mx-auto min-w-0 max-w-6xl px-4 py-6 sm:px-8 lg:py-8">
         <SpringIn>
-          <Announcements />
           {children}
         </SpringIn>
       </main>

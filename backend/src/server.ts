@@ -4,7 +4,6 @@ import { allowedOrigins, envInt } from "./lib/env.js";
 import { handleError } from "./lib/auth.js";
 import { systemRouter } from "./routes/system.js";
 import { authRouter } from "./routes/auth.js";
-import { announcementsRouter } from "./routes/announcements.js";
 import { studentRouter } from "./routes/student.js";
 import { adminCoreRouter } from "./routes/admin-core.js";
 import { adminTestsRouter } from "./routes/admin-tests.js";
@@ -42,10 +41,9 @@ app.use(
   }),
 );
 
-// All 52 backend endpoints mounted under /api/*
+// Backend endpoints mounted under /api/*
 app.use("/api", systemRouter);
 app.use("/api/auth", authRouter);
-app.use("/api/announcements", announcementsRouter);
 app.use("/api/student", studentRouter);
 app.use("/api/admin", adminCoreRouter);
 app.use("/api/admin", adminTestsRouter);
