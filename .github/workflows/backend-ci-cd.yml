@@ -2,7 +2,9 @@ name: Backend CI/CD
 
 on:
   push:
-    branches: [main]
+    branches:
+      - "**"
+      - "!dependabot/**"
     paths:
       - "backend/**"
       - ".github/workflows/backend-ci-cd.yml"
@@ -94,38 +96,43 @@ jobs:
   cd:
     name: Backend CD (Migrate & Deploy)
     needs: ci
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     defaults:
       run:
         working-directory: backend
+    env:
+      HAS_PROD_DB: ${{ secrets.PRODUCTION_DATABASE_URL != '' }}
+      HAS_RENDER_HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL != '' }}
+      HAS_RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN != '' }}
+      HAS_FLY_TOKEN: ${{ secrets.FLY_API_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
-        if: ${{ secrets.PRODUCTION_DATABASE_URL != '' || secrets.RAILWAY_TOKEN != '' }}
+        if: env.HAS_PROD_DB == 'true' || env.HAS_RAILWAY_TOKEN == 'true'
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
       - name: Run production database migrations (if PRODUCTION_DATABASE_URL set)
-        if: ${{ secrets.PRODUCTION_DATABASE_URL != '' }}
+        if: env.HAS_PROD_DB == 'true'
         env:
           DATABASE_URL: ${{ secrets.PRODUCTION_DATABASE_URL }}
           DIRECT_URL: ${{ secrets.PRODUCTION_DIRECT_URL || secrets.PRODUCTION_DATABASE_URL }}
         run: |
-          npm ci --omit=dev
+          npm ci
           npx prisma migrate deploy
 
       - name: Deploy to Render (via Deploy Hook)
-        if: ${{ secrets.RENDER_DEPLOY_HOOK_URL != '' }}
+        if: env.HAS_RENDER_HOOK == 'true'
         env:
           RENDER_DEPLOY_HOOK_URL: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
         run: curl -fsS -X POST "$RENDER_DEPLOY_HOOK_URL"
 
       - name: Deploy to Railway
-        if: ${{ secrets.RAILWAY_TOKEN != '' }}
+        if: env.HAS_RAILWAY_TOKEN == 'true'
         env:
           RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
           RAILWAY_SERVICE_ID: ${{ secrets.RAILWAY_SERVICE_ID }}
@@ -134,16 +141,16 @@ jobs:
           railway up --ci ${RAILWAY_SERVICE_ID:+--service "$RAILWAY_SERVICE_ID"}
 
       - uses: superfly/flyctl-actions/setup-flyctl@master
-        if: ${{ secrets.FLY_API_TOKEN != '' }}
+        if: env.HAS_FLY_TOKEN == 'true'
 
       - name: Deploy to Fly.io
-        if: ${{ secrets.FLY_API_TOKEN != '' }}
+        if: env.HAS_FLY_TOKEN == 'true'
         env:
           FLY_API_TOKEN: ${{ secrets.FLY_API_TOKEN }}
         run: flyctl deploy --remote-only
 
       - name: Check deployment secret configuration
-        if: ${{ secrets.RENDER_DEPLOY_HOOK_URL == '' && secrets.RAILWAY_TOKEN == '' && secrets.FLY_API_TOKEN == '' }}
+        if: env.HAS_RENDER_HOOK != 'true' && env.HAS_RAILWAY_TOKEN != 'true' && env.HAS_FLY_TOKEN != 'true'
         run: |
           echo "CI passed. No deploy secret configured yet."
           echo "Add one of RENDER_DEPLOY_HOOK_URL, RAILWAY_TOKEN, or FLY_API_TOKEN in GitHub -> Settings -> Secrets and variables -> Actions to enable automatic deployment."
