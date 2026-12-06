@@ -23,6 +23,22 @@ export function countdownTone(ms: number): CountdownTone {
   return "normal";
 }
 
+/** Computes the effective timer duration (ms) configured by the admin, capped by `endAt` or live `expiresAt`. */
+export function effectiveTestMs(
+  t: { durationMin: number; expiresAt?: string | null; endAt?: string | null; state: string },
+  nowMs: number,
+): number {
+  if (t.state === "in_progress" && t.expiresAt) {
+    return Math.max(0, new Date(t.expiresAt).getTime() - nowMs);
+  }
+  const allottedMs = Math.max(0, t.durationMin) * 60_000;
+  if (t.endAt) {
+    const untilClose = Math.max(0, new Date(t.endAt).getTime() - nowMs);
+    return Math.min(allottedMs, untilClose);
+  }
+  return allottedMs;
+}
+
 /** Provides a live server-synced timestamp (`Date.now() + offsetMs`) while `active` is true. */
 export function useServerNow(offsetMs: number, active: boolean, tickMs = 1000): number {
   const [clientNow, setClientNow] = useState(() => Date.now());

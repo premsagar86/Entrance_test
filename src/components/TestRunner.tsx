@@ -6,7 +6,7 @@ import Link from "next/link";
 import { AlertTriangle, Bookmark, CheckCircle2, Check, ChevronLeft, ChevronRight, Clock, CloudOff, Loader2, Maximize2, Send, ShieldAlert } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { api, errorMessage, invalidateApiCache, peekApi, type ApiResult } from "@/lib/client-api";
-import { countdownTone, formatCountdown, useServerNow } from "@/lib/countdown";
+import { countdownTone, effectiveTestMs, formatCountdown, useServerNow } from "@/lib/countdown";
 import type { EventType } from "@/lib/attempt-events";
 import { clearPendingAnswers, mergeRecoveredAnswers, readPendingAnswers, writePendingAnswers } from "@/lib/pending-answers";
 import { useTabGuard } from "@/lib/tab-guard";
@@ -131,7 +131,7 @@ export function TestRunner({ testId }: { testId: string }) {
   const reportViolationRef = useRef<(type: EventType, reason: string) => void>(() => {});
   const introNowMs = useServerNow(
     introOffsetMs,
-    phase === "intro" && Boolean(info?.state === "in_progress" && info.expiresAt),
+    phase === "intro" && Boolean(info && ((info.state === "in_progress" && info.expiresAt) || info.endAt)),
     1000,
   );
 
@@ -531,22 +531,19 @@ export function TestRunner({ testId }: { testId: string }) {
   }
 
   if (phase === "intro" && info) {
-    const introLeftMs =
-      info.state === "in_progress" && info.expiresAt ? Math.max(0, new Date(info.expiresAt).getTime() - introNowMs) : null;
+    const introLeftMs = effectiveTestMs(info, introNowMs);
     return (
       <Centered>
         <div className="w-full max-w-lg rounded-3xl border border-white bg-white/90 p-6 shadow-[0_30px_80px_-30px_rgba(37,99,235,0.5)] backdrop-blur sm:p-8">
           <Logo />
           <h1 className="mt-6 text-2xl font-semibold tracking-tight">{info.title}</h1>
-          <dl className={`mt-5 grid gap-3 text-sm ${introLeftMs !== null ? "grid-cols-3" : "grid-cols-2"}`}>
+          <dl className="mt-5 grid grid-cols-3 gap-3 text-sm">
             <SpringIn delay={0.04} className="rounded-xl bg-gradient-to-br from-brand-50 to-white p-3 ring-1 ring-brand-100"><dt className="text-slate-500">Duration</dt><dd className="mt-0.5 font-mono text-lg font-bold">{info.durationMin} min</dd></SpringIn>
             <SpringIn delay={0.08} className="rounded-xl bg-gradient-to-br from-cyan-50 to-white p-3 ring-1 ring-cyan-100"><dt className="text-slate-500">Questions</dt><dd className="mt-0.5 font-mono text-lg font-bold">{info.questionCount}</dd></SpringIn>
-            {introLeftMs !== null && (
-              <SpringIn delay={0.12} className="rounded-xl bg-gradient-to-br from-amber-50 to-white p-3 ring-1 ring-amber-200">
-                <dt className="text-amber-700">Time left</dt>
-                <dd className="mt-0.5 font-mono text-lg font-bold tabular-nums text-amber-900">{fmt(introLeftMs)}</dd>
-              </SpringIn>
-            )}
+            <SpringIn delay={0.12} className={`rounded-xl bg-gradient-to-br p-3 ring-1 ${info.state === "in_progress" ? "from-amber-50 to-white ring-amber-200" : "from-slate-50 to-white ring-slate-200"}`}>
+              <dt className={info.state === "in_progress" ? "text-amber-700" : "text-slate-500"}>{info.state === "in_progress" ? "Time left" : "Timer"}</dt>
+              <dd className={`mt-0.5 font-mono text-lg font-bold tabular-nums ${info.state === "in_progress" ? "text-amber-900" : "text-slate-900"}`}>{fmt(introLeftMs)}</dd>
+            </SpringIn>
           </dl>
           <h2 className="mt-6 text-sm font-semibold">Before you begin</h2>
           <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-slate-600">

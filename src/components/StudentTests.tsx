@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { ArrowRight, CalendarClock, CheckCircle2, Clock, ListChecks, Loader2, Lock, PlayCircle, Target, TimerReset, TrendingUp, type LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
 import { api, errorMessage, peekApi, prefetchApi } from "@/lib/client-api";
-import { countdownTone, formatCountdown, useServerNow } from "@/lib/countdown";
+import { countdownTone, effectiveTestMs, formatCountdown, useServerNow } from "@/lib/countdown";
 import { Badge, Empty, Panel, SkeletonCards, SkeletonRows, formatDate } from "@/components/admin";
 import { CountUp, SPRING_SOFT, SpringIn } from "@/components/motion";
 import { ErrorText } from "@/components/ui";
@@ -63,12 +63,8 @@ function bandColor(p: number) {
   return p >= 70 ? "bg-emerald-500" : p >= 40 ? "bg-amber-500" : "bg-red-500";
 }
 
-function CountdownPill({ targetIso, nowMs, prefix }: { targetIso: string | null | undefined; nowMs: number; prefix?: string }) {
-  if (!targetIso) return null;
-  const targetMs = new Date(targetIso).getTime();
-  if (!Number.isFinite(targetMs)) return null;
-  const leftMs = Math.max(0, targetMs - nowMs);
-  const tone = prefix ? "normal" : countdownTone(leftMs);
+function TimerBadge({ ms, prefix, toneMode = true }: { ms: number; prefix?: string; toneMode?: boolean }) {
+  const tone = toneMode ? countdownTone(ms) : "normal";
   const cls =
     tone === "critical"
       ? "border-red-200 bg-red-50 text-red-700"
@@ -78,7 +74,33 @@ function CountdownPill({ targetIso, nowMs, prefix }: { targetIso: string | null 
   return (
     <span role="timer" aria-live="off" className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border px-3 font-mono text-sm font-semibold tabular-nums ${cls}`}>
       <Clock className="h-4 w-4 shrink-0" />
-      {prefix ? `${prefix} ${formatCountdown(leftMs)}` : `${formatCountdown(leftMs)} left`}
+      {prefix ? `${prefix} ${formatCountdown(ms)}` : formatCountdown(ms)}
+    </span>
+  );
+}
+
+function CountdownPill({ targetIso, nowMs, prefix }: { targetIso: string | null | undefined; nowMs: number; prefix?: string }) {
+  if (!targetIso) return null;
+  const targetMs = new Date(targetIso).getTime();
+  if (!Number.isFinite(targetMs)) return null;
+  return <TimerBadge ms={Math.max(0, targetMs - nowMs)} prefix={prefix} toneMode={!prefix} />;
+}
+
+function TestTimerPill({ t, nowMs }: { t: Item; nowMs: number }) {
+  const ms = effectiveTestMs(t, nowMs);
+  const suffix = t.state === "in_progress" ? `${formatCountdown(ms)} left` : formatCountdown(ms);
+  const cappedByClose = Boolean(t.endAt && new Date(t.endAt).getTime() - nowMs < t.durationMin * 60_000);
+  const tone = t.state === "in_progress" || cappedByClose ? countdownTone(ms) : "normal";
+  const cls =
+    tone === "critical"
+      ? "border-red-200 bg-red-50 text-red-700"
+      : tone === "warning"
+        ? "border-amber-200 bg-amber-50 text-amber-800"
+        : "border-slate-200 bg-slate-100 text-slate-800";
+  return (
+    <span role="timer" aria-live="off" className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border px-3 font-mono text-sm font-semibold tabular-nums ${cls}`}>
+      <Clock className="h-4 w-4 shrink-0" />
+      {suffix}
     </span>
   );
 }
@@ -87,7 +109,7 @@ function Action({ t, nowMs, continuing, onContinue }: { t: Item; nowMs: number; 
   if (t.state === "open") {
     return (
       <div className="flex flex-wrap items-center gap-2.5">
-        {t.endAt && <CountdownPill targetIso={t.endAt} nowMs={nowMs} prefix="Closes in" />}
+        <TestTimerPill t={t} nowMs={nowMs} />
         <Link href={`/test/${t.id}`} onMouseEnter={() => prefetchApi("/api/student/tests")} className={`${btn} bg-gradient-to-r from-brand-600 to-cyan-500 text-white shadow-sm hover:from-brand-700 hover:to-cyan-600`}>Start test <ArrowRight className="h-4 w-4" /></Link>
       </div>
     );
@@ -95,7 +117,7 @@ function Action({ t, nowMs, continuing, onContinue }: { t: Item; nowMs: number; 
   if (t.state === "in_progress") {
     return (
       <div className="flex flex-wrap items-center gap-2.5">
-        <CountdownPill targetIso={t.expiresAt} nowMs={nowMs} />
+        <TestTimerPill t={t} nowMs={nowMs} />
         <button
           type="button"
           disabled={continuing}
@@ -341,7 +363,7 @@ export function StudentDashboard({ profile }: { profile: { name: string; rollNo?
               </div>
               {focus.state === "in_progress" ? (
                 <div className="flex flex-wrap items-center gap-3">
-                  <CountdownPill targetIso={focus.expiresAt} nowMs={nowMs} />
+                  <TestTimerPill t={focus} nowMs={nowMs} />
                   <button
                     type="button"
                     disabled={continuingId === focus.id}
@@ -353,7 +375,7 @@ export function StudentDashboard({ profile }: { profile: { name: string; rollNo?
                 </div>
               ) : (
                 <div className="flex flex-wrap items-center gap-3">
-                  {focus.endAt && <CountdownPill targetIso={focus.endAt} nowMs={nowMs} prefix="Closes in" />}
+                  <TestTimerPill t={focus} nowMs={nowMs} />
                   <Link href={`/test/${focus.id}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-cyan-500 px-6 text-sm font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-cyan-600">
                     Start test <ArrowRight className="h-4 w-4" />
                   </Link>
