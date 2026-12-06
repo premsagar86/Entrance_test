@@ -6,13 +6,14 @@ import { Hash, Mail } from "lucide-react";
 import { motion } from "motion/react";
 import { postJson } from "@/lib/client-api";
 import { SPRING_UI } from "@/components/motion";
-import { Turnstile, turnstileEnabled } from "@/components/Turnstile";
+import { resolveTurnstileSiteKey, Turnstile } from "@/components/Turnstile";
 import { ErrorText, Segmented, SubmitButton } from "@/components/ui";
 import { FloatField } from "@/components/auth/FloatField";
 
 const stg = (i: number) => ({ "--i": i }) as CSSProperties;
 
-export function StudentLoginForm({ active }: { active: boolean }) {
+export function StudentLoginForm({ active, turnstileSiteKey = "" }: { active: boolean; turnstileSiteKey?: string }) {
+  const siteKey = resolveTurnstileSiteKey(turnstileSiteKey);
   const router = useRouter();
   const [mode, setMode] = useState<"rollNo" | "dob">("rollNo");
   const [email, setEmail] = useState("");
@@ -32,7 +33,7 @@ export function StudentLoginForm({ active }: { active: boolean }) {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    if (turnstileEnabled && !token) return fail("Please complete the verification.");
+    if (siteKey && !token) return fail("Please complete the verification.");
     setBusy(true);
     const res = await postJson("/api/auth/student/login", {
       email: email.trim(),
@@ -74,7 +75,7 @@ export function StudentLoginForm({ active }: { active: boolean }) {
           <FloatField key="roll" label="Roll number" icon={Hash} type="text" autoComplete="off" maxLength={40} required value={secret} onChange={(e) => setSecret(e.target.value)} />
         )}
       </div>
-      {active && <Turnstile onToken={onToken} resetKey={resetKey} />}
+      {active && <Turnstile siteKey={siteKey} onToken={onToken} resetKey={resetKey} />}
       {error && (
         <motion.div key={errKey} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={SPRING_UI}>
           <ErrorText message={error} />

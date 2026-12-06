@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowRight, GraduationCap } from "lucide-react";
 import { animate, motion, useMotionValue, useMotionValueEvent, useTransform } from "motion/react";
+import { api } from "@/lib/client-api";
 import { SPRING_BLADE, SPRING_SOFT, SPRING_UI } from "@/components/motion";
+import { resolveTurnstileSiteKey } from "@/components/Turnstile";
 import { StudentLoginForm } from "@/components/auth/StudentLoginForm";
 import { AdminLoginForm } from "@/components/auth/AdminLoginForm";
 
@@ -17,9 +19,10 @@ const PATH: Record<Mode, string> = { student: "/login", admin: "/admin/login" };
  * One card, two sign-in flows. A spring-driven skewed blade sweeps across the card
  * and turns around smoothly from its current position and velocity if interrupted mid-flight.
  */
-export function AuthExperience({ initial }: { initial: Mode }) {
+export function AuthExperience({ initial, turnstileSiteKey = "" }: { initial: Mode; turnstileSiteKey?: string }) {
   const [mode, setMode] = useState<Mode>(initial);
   const [paneMode, setPaneMode] = useState<Mode>(initial);
+  const [resolvedSiteKey, setResolvedSiteKey] = useState(() => resolveTurnstileSiteKey(turnstileSiteKey));
   const studentPane = useRef<HTMLElement>(null);
   const adminPane = useRef<HTMLElement>(null);
   const targetModeRef = useRef<Mode>(initial);
@@ -44,6 +47,19 @@ export function AuthExperience({ initial }: { initial: Mode }) {
   }, [paneMode]);
 
   useEffect(() => () => animRef.current?.stop(), []);
+
+  // Fallback for dev/split deployments where frontend env did not inline the public Turnstile key.
+  useEffect(() => {
+    if (resolvedSiteKey) return;
+    let cancelled = false;
+    api<{ turnstileSiteKey?: string }>("GET", "/api/auth/config").then((res) => {
+      const k = res.ok ? res.data.turnstileSiteKey?.trim() : "";
+      if (!cancelled && k) setResolvedSiteKey(k);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [resolvedSiteKey]);
 
   const go = useCallback(
     (next: Mode) => {
@@ -166,7 +182,7 @@ export function AuthExperience({ initial }: { initial: Mode }) {
             aria-label="Student sign in"
           >
             <Heading title="Sign in" subtitle="Use your registered email to start your test." />
-            <StudentLoginForm active={paneMode === "student"} />
+            <StudentLoginForm active={paneMode === "student"} turnstileSiteKey={resolvedSiteKey} />
             <SwitchLink onClick={() => go("admin")} lead="Are you an administrator?" action="Admin sign in" />
           </motion.section>
 
@@ -180,7 +196,7 @@ export function AuthExperience({ initial }: { initial: Mode }) {
             aria-label="Admin sign in"
           >
             <Heading title="Admin sign in" subtitle="Enter your email and phone number." />
-            <AdminLoginForm active={paneMode === "admin"} />
+            <AdminLoginForm active={paneMode === "admin"} turnstileSiteKey={resolvedSiteKey} />
             <SwitchLink onClick={() => go("student")} lead="Are you a student?" action="Student sign in" />
           </motion.section>
         </motion.div>

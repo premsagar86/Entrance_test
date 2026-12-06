@@ -6,14 +6,15 @@ import { Mail } from "lucide-react";
 import { motion } from "motion/react";
 import { errorMessage, postJson } from "@/lib/client-api";
 import { SPRING_UI } from "@/components/motion";
-import { Turnstile, turnstileEnabled } from "@/components/Turnstile";
+import { resolveTurnstileSiteKey, Turnstile } from "@/components/Turnstile";
 import { ErrorText, SubmitButton } from "@/components/ui";
 import { FloatField } from "@/components/auth/FloatField";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const stg = (i: number) => ({ "--i": i }) as CSSProperties;
 
-export function AdminLoginForm({ active }: { active: boolean }) {
+export function AdminLoginForm({ active, turnstileSiteKey = "" }: { active: boolean; turnstileSiteKey?: string }) {
+  const siteKey = resolveTurnstileSiteKey(turnstileSiteKey);
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -37,7 +38,7 @@ export function AdminLoginForm({ active }: { active: boolean }) {
     if (!/^\+?\d{8,15}$/.test(cleanPhone)) {
       return fail("Enter a valid phone number: 8 to 15 digits, with or without a + country code.");
     }
-    if (turnstileEnabled && !token) return fail("Please complete the verification.");
+    if (siteKey && !token) return fail("Please complete the verification.");
     setBusy(true);
     const res = await postJson("/api/auth/admin/login", {
       email: email.trim(),
@@ -61,7 +62,7 @@ export function AdminLoginForm({ active }: { active: boolean }) {
       <div className="stg" style={stg(1)}>
         <FloatField secret label="Phone number" autoComplete="current-password" required value={phone} onChange={(e) => setPhone(e.target.value)} />
       </div>
-      {active && <Turnstile onToken={onToken} resetKey={resetKey} />}
+      {active && <Turnstile siteKey={siteKey} onToken={onToken} resetKey={resetKey} />}
       {error && (
         <motion.div key={errKey} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={SPRING_UI}>
           <ErrorText message={error} />

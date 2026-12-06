@@ -31,6 +31,13 @@ const adminLoginSchema = z.strictObject({
   turnstile: z.string().max(2048).optional(),
 });
 
+authRouter.get("/config", (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
+  const secret = process.env.TURNSTILE_SECRET?.trim();
+  const siteKey = secret ? process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || "" : "";
+  return res.json({ turnstileSiteKey: siteKey });
+});
+
 authRouter.get(
   "/me",
   route(async (req, res) => {
