@@ -5,7 +5,8 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { AlertTriangle, Bookmark, CheckCircle2, Check, ChevronLeft, ChevronRight, Clock, CloudOff, Loader2, Maximize2, Send, ShieldAlert } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
-import { api, errorMessage, peekApi, type ApiResult } from "@/lib/client-api";
+import { api, errorMessage, invalidateApiCache, peekApi, type ApiResult } from "@/lib/client-api";
+import { countdownTone, formatCountdown, useServerNow } from "@/lib/countdown";
 import type { EventType } from "@/lib/attempt-events";
 import { clearPendingAnswers, mergeRecoveredAnswers, readPendingAnswers, writePendingAnswers } from "@/lib/pending-answers";
 import { useTabGuard } from "@/lib/tab-guard";
@@ -23,6 +24,7 @@ interface TestInfo {
   questionCount: number;
   startAt: string | null;
   endAt: string | null;
+  expiresAt?: string | null;
   state: "upcoming" | "open" | "closed" | "in_progress" | "submitted" | "expired";
   attemptId: string | null;
 }
@@ -80,14 +82,10 @@ async function withRetry<T>(fn: () => Promise<ApiResult<T>>, tries = 6): Promise
 }
 
 function fmt(ms: number): string {
-  const s = Math.max(0, Math.ceil(ms / 1000));
-  const h = Math.floor(s / 3600);
-  const m = Math.floor((s % 3600) / 60);
-  const sec = s % 60;
-  const mm = String(m).padStart(2, "0");
-  const ss = String(sec).padStart(2, "0");
-  return h > 0 ? `${h}:${mm}:${ss}` : `${mm}:${ss}`;
+  return formatCountdown(ms);
 }
+
+const CONTINUE_COUNTED_PREFIX = "aptitude:continue-counted:";
 
 export function TestRunner({ testId }: { testId: string }) {
   const router = useRouter();
@@ -109,6 +107,10 @@ export function TestRunner({ testId }: { testId: string }) {
   const [warningModal, setWarningModal] = useState<{ count: number; max: number; reason: string; needsFullscreen: boolean } | null>(null);
   const [guardNotice, setGuardNotice] = useState("");
   const [submitMode, setSubmitMode] = useState<"manual" | "expired" | "violations">("manual");
+  const [introOffsetMs, setIntroOffsetMs] = useState<number>(() => {
+    const c = peekApi<{ serverNow?: number }>("/api/student/tests");
+    return typeof c?.data.serverNow === "number" ? c.data.serverNow - Date.now() : 0;
+  });
   const desktopFullscreen = useSyncExternalStore(emptySubscribe, needsDesktopFullscreen, () => false);
 
   const offset = useRef(0); // serverNow - clientNow, so the timer follows the server clock
@@ -125,7 +127,13 @@ export function TestRunner({ testId }: { testId: string }) {
   const warningsRef = useRef(0);
   const maxWarningsRef = useRef(DEFAULT_MAX_WARNINGS);
   const violationSubmitted = useRef(false);
+  const exitViolationSent = useRef(false);
   const reportViolationRef = useRef<(type: EventType, reason: string) => void>(() => {});
+  const introNowMs = useServerNow(
+    introOffsetMs,
+    phase === "intro" && Boolean(info?.state === "in_progress" && info.expiresAt),
+    1000,
+  );
 
   const { extraTabs, requestCloseOtherTabs } = useTabGuard("exam", {
     testId,
@@ -142,7 +150,18 @@ export function TestRunner({ testId }: { testId: string }) {
     setError("");
     // Short start-burst spread without a multi-second stall on click.
     if (jitter) await sleep(Math.random() * 400);
-    const res = await withRetry(() => api<StartResponse>("POST", `/api/student/tests/${testId}/start`));
+    let resumeCounted = false;
+    try {
+      const key = `${CONTINUE_COUNTED_PREFIX}${testId}`;
+      const rawTs = sessionStorage.getItem(key);
+      if (rawTs) {
+        sessionStorage.removeItem(key);
+        if (Date.now() - Number(rawTs) < 60_000) resumeCounted = true;
+      }
+    } catch {}
+    const res = await withRetry(() =>
+      api<StartResponse>("POST", `/api/student/tests/${testId}/start`, resumeCounted ? { resumeCounted: true } : undefined),
+    );
     if (!res.ok) {
       const finished = (res.data as { finished?: boolean; attemptId?: string }).finished;
       if (finished && (res.data as { attemptId?: string }).attemptId) return router.replace(`/result/${(res.data as { attemptId: string }).attemptId}`);
@@ -169,6 +188,7 @@ export function TestRunner({ testId }: { testId: string }) {
     setAnswers(merged);
     setSave(recovered.size > 0 ? "unsaved" : "saved");
     setExpiresAt(new Date(d.expiresAt).getTime());
+    exitViolationSent.current = false;
     setPhase("running");
   }, [router, testId]);
 
@@ -195,13 +215,21 @@ export function TestRunner({ testId }: { testId: string }) {
       return false;
     };
 
-    const cached = peekApi<{ items: TestInfo[] }>("/api/student/tests");
+    const cached = peekApi<{ items: TestInfo[]; serverNow?: number }>("/api/student/tests");
+    if (typeof cached?.data.serverNow === "number") {
+      offset.current = cached.data.serverNow - Date.now();
+    }
     const cachedMatch = cached?.data.items.find((x) => x.id === testId);
     if (cachedMatch) {
       handledCached = applyTest(cachedMatch);
     }
 
-    withRetry(() => api<{ items: TestInfo[] }>("GET", "/api/student/tests")).then((res) => {
+    withRetry(() => api<{ items: TestInfo[]; serverNow?: number }>("GET", "/api/student/tests")).then((res) => {
+      if (typeof res.data.serverNow === "number") {
+        const delta = res.data.serverNow - Date.now();
+        offset.current = delta;
+        setIntroOffsetMs(delta);
+      }
       if (handledCached) return;
       if (!res.ok) {
         setError(errorMessage(res));
@@ -442,20 +470,38 @@ export function TestRunner({ testId }: { testId: string }) {
         void reportViolation("FULLSCREEN_EXIT", "You exited fullscreen mode.");
       }
     };
-    const onHide = () => void flushEvents(true);
     const t = setInterval(() => void flushEvents(), EVENTS_FLUSH_MS);
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("blur", onBlur);
     document.addEventListener("fullscreenchange", onFullscreenChange);
-    window.addEventListener("pagehide", onHide);
     return () => {
       clearInterval(t);
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("fullscreenchange", onFullscreenChange);
-      window.removeEventListener("pagehide", onHide);
     };
   }, [phase, flushEvents, reportViolation]);
+
+  // Leaving the active test (closing tab, pressing Back, or navigating away) counts as a tab-switch violation.
+  useEffect(() => {
+    if (phase !== "running") return;
+    const recordExitViolation = () => {
+      if (!attemptRef.current || submitting.current || autoSubmitted.current || violationSubmitted.current || exitViolationSent.current) {
+        return;
+      }
+      exitViolationSent.current = true;
+      void flush(true, true);
+      void flushEvents(true);
+      void api("POST", `/api/student/attempts/${attemptRef.current}/events`, { type: "TAB_HIDDEN" }, { keepalive: true });
+      invalidateApiCache("/api/student/");
+    };
+    window.addEventListener("pagehide", recordExitViolation);
+    return () => {
+      window.removeEventListener("pagehide", recordExitViolation);
+      recordExitViolation();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase]);
 
   function choose(qid: string, idx: number | null) {
     setAnswers((a) => ({ ...a, [qid]: idx }));
@@ -485,14 +531,22 @@ export function TestRunner({ testId }: { testId: string }) {
   }
 
   if (phase === "intro" && info) {
+    const introLeftMs =
+      info.state === "in_progress" && info.expiresAt ? Math.max(0, new Date(info.expiresAt).getTime() - introNowMs) : null;
     return (
       <Centered>
         <div className="w-full max-w-lg rounded-3xl border border-white bg-white/90 p-6 shadow-[0_30px_80px_-30px_rgba(37,99,235,0.5)] backdrop-blur sm:p-8">
           <Logo />
           <h1 className="mt-6 text-2xl font-semibold tracking-tight">{info.title}</h1>
-          <dl className="mt-5 grid grid-cols-2 gap-3 text-sm">
+          <dl className={`mt-5 grid gap-3 text-sm ${introLeftMs !== null ? "grid-cols-3" : "grid-cols-2"}`}>
             <SpringIn delay={0.04} className="rounded-xl bg-gradient-to-br from-brand-50 to-white p-3 ring-1 ring-brand-100"><dt className="text-slate-500">Duration</dt><dd className="mt-0.5 font-mono text-lg font-bold">{info.durationMin} min</dd></SpringIn>
             <SpringIn delay={0.08} className="rounded-xl bg-gradient-to-br from-cyan-50 to-white p-3 ring-1 ring-cyan-100"><dt className="text-slate-500">Questions</dt><dd className="mt-0.5 font-mono text-lg font-bold">{info.questionCount}</dd></SpringIn>
+            {introLeftMs !== null && (
+              <SpringIn delay={0.12} className="rounded-xl bg-gradient-to-br from-amber-50 to-white p-3 ring-1 ring-amber-200">
+                <dt className="text-amber-700">Time left</dt>
+                <dd className="mt-0.5 font-mono text-lg font-bold tabular-nums text-amber-900">{fmt(introLeftMs)}</dd>
+              </SpringIn>
+            )}
           </dl>
           <h2 className="mt-6 text-sm font-semibold">Before you begin</h2>
           <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-slate-600">
@@ -637,7 +691,20 @@ export function TestRunner({ testId }: { testId: string }) {
           </div>
         </main>
 
-        <aside className="lg:sticky lg:top-24 lg:self-start">
+        <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
+          <div className={`rounded-2xl border p-4 shadow-sm ${
+            countdownTone(remaining) === "critical"
+              ? "border-red-200 bg-red-50/90 text-red-900"
+              : countdownTone(remaining) === "warning"
+                ? "border-amber-200 bg-amber-50/90 text-amber-950"
+                : "border-slate-200/80 bg-white text-slate-900"
+          }`}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold uppercase tracking-wider opacity-75">Time remaining</span>
+              <Clock className="h-4 w-4 opacity-75" />
+            </div>
+            <p className="mt-1 font-mono text-2xl font-bold tabular-nums">{fmt(remaining)}</p>
+          </div>
           <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_6px_30px_-12px_rgba(37,99,235,0.25)]">
             <p className="text-sm font-semibold">Question palette</p>
             <div className="mt-3 grid grid-cols-5 gap-2 sm:grid-cols-8 lg:grid-cols-5">

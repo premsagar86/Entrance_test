@@ -4,13 +4,13 @@ import { z } from "zod";
 import { db } from "../lib/db.js";
 import { envInt } from "../lib/env.js";
 import { HttpError, assertSameOrigin, requireStudent } from "../lib/auth.js";
-import { parseJson, parseParam, route } from "../lib/http.js";
+import { parseJson, parseParam, readBodyText, route } from "../lib/http.js";
 import { memHit } from "../lib/mem-limit.js";
 import { GRACE_MS, finalizeAttempt, resultsVisible } from "../lib/attempts.js";
 import { audit } from "../lib/audit.js";
 import { getOptionCounts, getStartQuestions } from "../lib/question-cache.js";
 import { loadAttemptLite, loadOwnedAttempt, type TestState } from "../lib/student-access.js";
-import { MAX_EVENTS_PER_ATTEMPT, MAX_TAB_WARNINGS, eventBatchSchema, isViolationEvent } from "../lib/attempt-events.js";
+import { MAX_EVENTS_PER_ATTEMPT, MAX_TAB_WARNINGS, eventBatchSchema, isViolationEvent, type EventType } from "../lib/attempt-events.js";
 import { scoreAttempt } from "../lib/scoring.js";
 
 export const studentRouter = Router();
@@ -20,12 +20,54 @@ const AUTOSAVE_RATE_LIMIT = envInt("AUTOSAVE_RATE_LIMIT", 120, 10);
 const EVENTS_RATE_LIMIT = envInt("EVENTS_RATE_LIMIT", 60, 10);
 
 const idSchema = z.string().min(1).max(40);
+const startBodySchema = z.strictObject({ resumeCounted: z.boolean().optional() });
 const answersSchema = z.strictObject({
   answers: z
     .array(z.strictObject({ questionId: z.string().min(1).max(40), selectedOption: z.number().int().min(0).max(5).nullable() }))
     .min(1)
     .max(500),
 });
+
+async function recordAttemptEvents(
+  attemptId: string,
+  studentId: string,
+  types: EventType[],
+  currentCount: number,
+): Promise<{ violationCount: number; autoSubmitted: boolean }> {
+  const values = Prisma.join(types.map((t) => Prisma.sql`(${t})`));
+  await db.$executeRaw`
+    INSERT INTO attempt_events (id, attempt_id, type, at)
+    SELECT gen_random_uuid()::text, ${attemptId}::text, v.t::text, now()
+    FROM (VALUES ${values}) AS v(t)
+    LIMIT GREATEST(0, ${MAX_EVENTS_PER_ATTEMPT}::int - (SELECT count(*)::int FROM attempt_events WHERE attempt_id = ${attemptId}::text))`;
+
+  const violationDelta = Math.min(types.filter(isViolationEvent).length, MAX_TAB_WARNINGS + 1);
+  let violationCount = currentCount;
+  let autoSubmitted = false;
+
+  if (violationDelta > 0) {
+    const updated = await db.$queryRaw<Array<{ violationCount: number }>>`
+      UPDATE attempts
+      SET violation_count = violation_count + ${violationDelta}
+      WHERE id = ${attemptId}
+        AND student_id = ${studentId}
+        AND status = 'IN_PROGRESS'
+      RETURNING violation_count AS "violationCount"`;
+    if (updated[0]) {
+      violationCount = updated[0].violationCount;
+    }
+    if (violationCount > MAX_TAB_WARNINGS) {
+      await finalizeAttempt(attemptId, "SUBMITTED", {
+        studentId,
+        terminationReason: "MAX_TAB_VIOLATIONS",
+        auditAction: "attempt.auto_submit_violations",
+      });
+      autoSubmitted = true;
+    }
+  }
+
+  return { violationCount, autoSubmitted };
+}
 
 studentRouter.get(
   "/tests",
@@ -98,6 +140,20 @@ studentRouter.post(
     const { userId: studentId } = await requireStudent(req);
     const testId = parseParam(idSchema, req.params.id);
 
+    let resumeCounted = false;
+    const rawBody = readBodyText(req, 1024).trim();
+    if (rawBody) {
+      let raw: unknown;
+      try {
+        raw = JSON.parse(rawBody);
+      } catch {
+        throw new HttpError(400, "Invalid JSON");
+      }
+      const parsed = startBodySchema.safeParse(raw);
+      if (!parsed.success) throw new HttpError(400, "Invalid input");
+      resumeCounted = parsed.data.resumeCounted ?? false;
+    }
+
     if (!memHit(`stu:start:${studentId}`, START_RATE_LIMIT, 60_000)) {
       throw new HttpError(429, "Too many requests. Please wait a moment.");
     }
@@ -136,6 +192,19 @@ studentRouter.post(
       }
     }
 
+    let violationCount = attempt.violationCount;
+    if (!isNewAttempt && !resumeCounted) {
+      const recorded = await recordAttemptEvents(attempt.id, studentId, ["TAB_HIDDEN"], violationCount);
+      violationCount = recorded.violationCount;
+      if (recorded.autoSubmitted) {
+        return res.status(409).json({
+          error: "Warning limit exceeded. Your test has been autosaved and submitted.",
+          attemptId: attempt.id,
+          finished: true,
+        });
+      }
+    }
+
     const saved = isNewAttempt
       ? []
       : await db.answer.findMany({ where: { attemptId: attempt.id }, select: { questionId: true, selectedOption: true } });
@@ -145,7 +214,7 @@ studentRouter.post(
       durationMin: test.durationMin,
       expiresAt: attempt.expiresAt,
       serverNow: now,
-      violationCount: attempt.violationCount,
+      violationCount,
       maxWarnings: MAX_TAB_WARNINGS,
       questions,
       answers: Object.fromEntries(saved.map((a) => [a.questionId, a.selectedOption])),
@@ -219,38 +288,7 @@ studentRouter.post(
     }
 
     const types = "events" in body ? body.events.map((e) => e.type) : [body.type];
-    const values = Prisma.join(types.map((t) => Prisma.sql`(${t})`));
-
-    await db.$executeRaw`
-      INSERT INTO attempt_events (id, attempt_id, type, at)
-      SELECT gen_random_uuid()::text, ${attemptId}::text, v.t::text, now()
-      FROM (VALUES ${values}) AS v(t)
-      LIMIT GREATEST(0, ${MAX_EVENTS_PER_ATTEMPT}::int - (SELECT count(*)::int FROM attempt_events WHERE attempt_id = ${attemptId}::text))`;
-
-    const violationDelta = Math.min(types.filter(isViolationEvent).length, MAX_TAB_WARNINGS + 1);
-    let violationCount = attempt.violationCount;
-    let autoSubmitted = false;
-
-    if (violationDelta > 0) {
-      const updated = await db.$queryRaw<Array<{ violationCount: number }>>`
-        UPDATE attempts
-        SET violation_count = violation_count + ${violationDelta}
-        WHERE id = ${attemptId}
-          AND student_id = ${studentId}
-          AND status = 'IN_PROGRESS'
-        RETURNING violation_count AS "violationCount"`;
-      if (updated[0]) {
-        violationCount = updated[0].violationCount;
-      }
-      if (violationCount > MAX_TAB_WARNINGS) {
-        await finalizeAttempt(attemptId, "SUBMITTED", {
-          studentId,
-          terminationReason: "MAX_TAB_VIOLATIONS",
-          auditAction: "attempt.auto_submit_violations",
-        });
-        autoSubmitted = true;
-      }
-    }
+    const { violationCount, autoSubmitted } = await recordAttemptEvents(attemptId, studentId, types, attempt.violationCount);
 
     return res.json({
       ok: true,

@@ -1,10 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, CalendarClock, CheckCircle2, Clock, ListChecks, Lock, PlayCircle, Target, TimerReset, TrendingUp, type LucideIcon } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { ArrowRight, CalendarClock, CheckCircle2, Clock, ListChecks, Loader2, Lock, PlayCircle, Target, TimerReset, TrendingUp, type LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
 import { api, errorMessage, peekApi, prefetchApi } from "@/lib/client-api";
+import { countdownTone, formatCountdown, useServerNow } from "@/lib/countdown";
 import { Badge, Empty, Panel, SkeletonCards, SkeletonRows, formatDate } from "@/components/admin";
 import { CountUp, SPRING_SOFT, SpringIn } from "@/components/motion";
 import { ErrorText } from "@/components/ui";
@@ -21,9 +23,16 @@ interface Item {
   endAt: string | null;
   state: State;
   attemptId: string | null;
+  expiresAt?: string | null;
   resultVisible: boolean;
   score: number | null;
 }
+interface TestsResponse {
+  items: Item[];
+  serverNow?: number;
+}
+
+const CONTINUE_COUNTED_PREFIX = "aptitude:continue-counted:";
 
 const LABEL: Record<State, { text: string; tone: "gray" | "green" | "amber" | "red" | "blue"; icon: LucideIcon; tile: string }> = {
   upcoming: { text: "Not open yet", tone: "gray", icon: CalendarClock, tile: "from-slate-500 to-slate-400" },
@@ -54,9 +63,51 @@ function bandColor(p: number) {
   return p >= 70 ? "bg-emerald-500" : p >= 40 ? "bg-amber-500" : "bg-red-500";
 }
 
-function Action({ t }: { t: Item }) {
-  if (t.state === "open") return <Link href={`/test/${t.id}`} onMouseEnter={() => prefetchApi("/api/student/tests")} className={`${btn} bg-gradient-to-r from-brand-600 to-cyan-500 text-white shadow-sm hover:from-brand-700 hover:to-cyan-600`}>Start test <ArrowRight className="h-4 w-4" /></Link>;
-  if (t.state === "in_progress") return <Link href={`/test/${t.id}`} onMouseEnter={() => prefetchApi("/api/student/tests")} className={`${btn} bg-amber-500 text-white shadow-sm hover:bg-amber-600`}>Continue test <ArrowRight className="h-4 w-4" /></Link>;
+function CountdownPill({ targetIso, nowMs, prefix }: { targetIso: string | null | undefined; nowMs: number; prefix?: string }) {
+  if (!targetIso) return null;
+  const targetMs = new Date(targetIso).getTime();
+  if (!Number.isFinite(targetMs)) return null;
+  const leftMs = Math.max(0, targetMs - nowMs);
+  const tone = prefix ? "normal" : countdownTone(leftMs);
+  const cls =
+    tone === "critical"
+      ? "border-red-200 bg-red-50 text-red-700"
+      : tone === "warning"
+        ? "border-amber-200 bg-amber-50 text-amber-800"
+        : "border-slate-200 bg-slate-100 text-slate-800";
+  return (
+    <span role="timer" aria-live="off" className={`inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg border px-3 font-mono text-sm font-semibold tabular-nums ${cls}`}>
+      <Clock className="h-4 w-4 shrink-0" />
+      {prefix ? `${prefix} ${formatCountdown(leftMs)}` : `${formatCountdown(leftMs)} left`}
+    </span>
+  );
+}
+
+function Action({ t, nowMs, continuing, onContinue }: { t: Item; nowMs: number; continuing: boolean; onContinue: (item: Item) => void }) {
+  if (t.state === "open") {
+    return (
+      <div className="flex flex-wrap items-center gap-2.5">
+        {t.endAt && <CountdownPill targetIso={t.endAt} nowMs={nowMs} prefix="Closes in" />}
+        <Link href={`/test/${t.id}`} onMouseEnter={() => prefetchApi("/api/student/tests")} className={`${btn} bg-gradient-to-r from-brand-600 to-cyan-500 text-white shadow-sm hover:from-brand-700 hover:to-cyan-600`}>Start test <ArrowRight className="h-4 w-4" /></Link>
+      </div>
+    );
+  }
+  if (t.state === "in_progress") {
+    return (
+      <div className="flex flex-wrap items-center gap-2.5">
+        <CountdownPill targetIso={t.expiresAt} nowMs={nowMs} />
+        <button
+          type="button"
+          disabled={continuing}
+          onClick={() => onContinue(t)}
+          onMouseEnter={() => prefetchApi("/api/student/tests")}
+          className={`${btn} bg-amber-500 text-white shadow-sm hover:bg-amber-600 disabled:opacity-60`}
+        >
+          {continuing ? <><Loader2 className="h-4 w-4 animate-spin" /> Opening...</> : <>Continue test <ArrowRight className="h-4 w-4" /></>}
+        </button>
+      </div>
+    );
+  }
   if ((t.state === "submitted" || t.state === "expired") && t.attemptId) {
     return t.resultVisible ? (
       <Link
@@ -71,11 +122,18 @@ function Action({ t }: { t: Item }) {
       <p className={note}>Result will be shared soon</p>
     );
   }
-  if (t.state === "upcoming") return <p className={note}>Opens {formatDate(t.startAt)}</p>;
+  if (t.state === "upcoming") {
+    return (
+      <div className="flex flex-wrap items-center gap-2.5">
+        <CountdownPill targetIso={t.startAt} nowMs={nowMs} prefix="Opens in" />
+        <p className={note}>Opens {formatDate(t.startAt)}</p>
+      </div>
+    );
+  }
   return <p className={note}>This test is closed</p>;
 }
 
-function TestRow({ t, i }: { t: Item; i: number }) {
+function TestRow({ t, i, nowMs, continuing, onContinue }: { t: Item; i: number; nowMs: number; continuing: boolean; onContinue: (item: Item) => void }) {
   const s = LABEL[t.state];
   const Icon = s.icon;
   return (
@@ -107,7 +165,7 @@ function TestRow({ t, i }: { t: Item; i: number }) {
           )}
         </div>
       </div>
-      <div className="sm:w-auto"><Action t={t} /></div>
+      <div className="sm:w-auto"><Action t={t} nowMs={nowMs} continuing={continuing} onContinue={onContinue} /></div>
     </motion.article>
   );
 }
@@ -133,16 +191,83 @@ const STRIPE: Record<State, string> = {
 };
 
 export function StudentDashboard({ profile }: { profile: { name: string; rollNo?: string | null; batch?: string | null } }) {
-  const [items, setItems] = useState<Item[] | null>(() => peekApi<{ items: Item[] }>("/api/student/tests")?.data.items ?? null);
+  const router = useRouter();
+  const [items, setItems] = useState<Item[] | null>(() => peekApi<TestsResponse>("/api/student/tests")?.data.items ?? null);
+  const [offsetMs, setOffsetMs] = useState<number>(() => {
+    const cached = peekApi<TestsResponse>("/api/student/tests");
+    return typeof cached?.data.serverNow === "number" ? cached.data.serverNow - Date.now() : 0;
+  });
   const [error, setError] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
+  const [continuingId, setContinuingId] = useState<string | null>(null);
+  const refreshedDeadlines = useRef(new Set<string>());
 
-  useEffect(() => {
-    api<{ items: Item[] }>("GET", "/api/student/tests").then((res) => {
+  const loadTests = useCallback(() => {
+    api<TestsResponse>("GET", "/api/student/tests").then((res) => {
       if (!res.ok) return setError(errorMessage(res));
+      setError("");
+      if (typeof res.data.serverNow === "number") setOffsetMs(res.data.serverNow - Date.now());
       setItems(res.data.items);
     });
   }, []);
+
+  useEffect(() => {
+    loadTests();
+  }, [loadTests]);
+
+  const hasLiveTimer = useMemo(
+    () =>
+      (items ?? []).some(
+        (t) =>
+          (t.state === "in_progress" && Boolean(t.expiresAt)) ||
+          (t.state === "upcoming" && Boolean(t.startAt)) ||
+          (t.state === "open" && Boolean(t.endAt)),
+      ),
+    [items],
+  );
+  const nowMs = useServerNow(offsetMs, hasLiveTimer, 1000);
+
+  useEffect(() => {
+    if (!items) return;
+    let shouldRefresh = false;
+    for (const t of items) {
+      const target =
+        t.state === "in_progress" ? t.expiresAt : t.state === "upcoming" ? t.startAt : t.state === "open" ? t.endAt : null;
+      if (!target) continue;
+      const key = `${t.id}:${t.state}:${target}`;
+      if (new Date(target).getTime() <= nowMs && !refreshedDeadlines.current.has(key)) {
+        refreshedDeadlines.current.add(key);
+        shouldRefresh = true;
+      }
+    }
+    if (shouldRefresh) loadTests();
+  }, [items, nowMs, loadTests]);
+
+  const handleContinue = useCallback(
+    async (t: Item) => {
+      if (continuingId) return;
+      setContinuingId(t.id);
+      if (t.attemptId) {
+        // Record tapping "Continue test" as a tab-switch violation and auto-submit if limit is reached.
+        const res = await api<{ autoSubmitted?: boolean }>(
+          "POST",
+          `/api/student/attempts/${t.attemptId}/events`,
+          { type: "TAB_HIDDEN" },
+          { keepalive: true },
+        );
+        if (res.ok && res.data.autoSubmitted) {
+          setContinuingId(null);
+          router.push(`/result/${t.attemptId}`);
+          return;
+        }
+        try {
+          sessionStorage.setItem(`${CONTINUE_COUNTED_PREFIX}${t.id}`, String(Date.now()));
+        } catch {}
+      }
+      router.push(`/test/${t.id}`);
+    },
+    [continuingId, router],
+  );
 
   const summary = useMemo(() => summarise(items ?? []), [items]);
   const first = profile.name.split(" ")[0];
@@ -214,9 +339,26 @@ export function StudentDashboard({ profile }: { profile: { name: string; rollNo?
                   {focus.durationMin} min · {focus.questionCount} questions · {focus.totalMarks} marks{focus.endAt ? ` · closes ${formatDate(focus.endAt)}` : ""}
                 </p>
               </div>
-              <Link href={`/test/${focus.id}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-cyan-500 px-6 text-sm font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-cyan-600">
-                {focus.state === "in_progress" ? "Continue test" : "Start test"} <ArrowRight className="h-4 w-4" />
-              </Link>
+              {focus.state === "in_progress" ? (
+                <div className="flex flex-wrap items-center gap-3">
+                  <CountdownPill targetIso={focus.expiresAt} nowMs={nowMs} />
+                  <button
+                    type="button"
+                    disabled={continuingId === focus.id}
+                    onClick={() => void handleContinue(focus)}
+                    className="inline-flex h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-cyan-500 px-6 text-sm font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-cyan-600 disabled:opacity-60"
+                  >
+                    {continuingId === focus.id ? <><Loader2 className="h-4 w-4 animate-spin" /> Opening...</> : <>Continue test <ArrowRight className="h-4 w-4" /></>}
+                  </button>
+                </div>
+              ) : (
+                <div className="flex flex-wrap items-center gap-3">
+                  {focus.endAt && <CountdownPill targetIso={focus.endAt} nowMs={nowMs} prefix="Closes in" />}
+                  <Link href={`/test/${focus.id}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-cyan-500 px-6 text-sm font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-cyan-600">
+                    Start test <ArrowRight className="h-4 w-4" />
+                  </Link>
+                </div>
+              )}
             </SpringIn>
           ) : (
             <p className="rounded-2xl border border-dashed border-slate-300 bg-white px-5 py-4 text-sm text-slate-500">No tests are open right now. Check back when your institute opens one.</p>
@@ -261,7 +403,7 @@ export function StudentDashboard({ profile }: { profile: { name: string; rollNo?
               ) : shown.length === 0 ? (
                 <Empty title="Nothing here" text="No tests match this filter." />
               ) : (
-                <div className="space-y-3">{shown.map((t, i) => <TestRow key={t.id} t={t} i={i} />)}</div>
+                <div className="space-y-3">{shown.map((t, i) => <TestRow key={t.id} t={t} i={i} nowMs={nowMs} continuing={continuingId === t.id} onContinue={handleContinue} />)}</div>
               )}
             </section>
 
