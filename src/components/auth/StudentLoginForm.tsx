@@ -1,29 +1,30 @@
 "use client";
 
-import { useCallback, useState, type CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
 import { Hash, Mail } from "lucide-react";
 import { motion } from "motion/react";
 import { postJson } from "@/lib/client-api";
 import { SPRING_UI } from "@/components/motion";
-import { resolveTurnstileSiteKey, Turnstile } from "@/components/Turnstile";
+// Turnstile verification temporarily disabled for slow/restricted networks (kept commented, not removed):
+// import { resolveTurnstileSiteKey, Turnstile } from "@/components/Turnstile";
 import { ErrorText, Segmented, SubmitButton } from "@/components/ui";
 import { FloatField } from "@/components/auth/FloatField";
 
 const stg = (i: number) => ({ "--i": i }) as CSSProperties;
 
-export function StudentLoginForm({ active, turnstileSiteKey = "" }: { active: boolean; turnstileSiteKey?: string }) {
-  const siteKey = resolveTurnstileSiteKey(turnstileSiteKey);
+export function StudentLoginForm({}: { active: boolean; turnstileSiteKey?: string }) {
+  // const siteKey = resolveTurnstileSiteKey(_turnstileSiteKey);
   const router = useRouter();
   const [mode, setMode] = useState<"rollNo" | "dob">("rollNo");
   const [email, setEmail] = useState("");
   const [secret, setSecret] = useState("");
-  const [token, setToken] = useState("");
-  const [resetKey, setResetKey] = useState(0);
+  // const [token, setToken] = useState("");
+  // const [resetKey, setResetKey] = useState(0);
   const [error, setError] = useState("");
   const [errKey, setErrKey] = useState(0);
   const [busy, setBusy] = useState(false);
-  const onToken = useCallback((t: string) => setToken(t), []);
+  // const onToken = useCallback((t: string) => setToken(t), []);
 
   const fail = (msg: string) => {
     setError(msg);
@@ -33,12 +34,12 @@ export function StudentLoginForm({ active, turnstileSiteKey = "" }: { active: bo
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    if (siteKey && !token) return fail("Please complete the verification.");
+    // if (siteKey && !token) return fail("Please complete the verification.");
     setBusy(true);
     const res = await postJson("/api/auth/student/login", {
       email: email.trim(),
       ...(mode === "dob" ? { dob: secret } : { rollNo: secret.trim() }),
-      ...(token ? { turnstile: token } : {}),
+      // ...(token ? { turnstile: token } : {}),
     });
     setBusy(false);
     if (res.ok) {
@@ -46,7 +47,7 @@ export function StudentLoginForm({ active, turnstileSiteKey = "" }: { active: bo
       return;
     }
     fail(res.status === 429 ? "Too many attempts. Please wait a few minutes and try again." : res.data.error ?? "Login failed.");
-    setResetKey((k) => k + 1);
+    // setResetKey((k) => k + 1);
   }
 
   return (
@@ -75,7 +76,7 @@ export function StudentLoginForm({ active, turnstileSiteKey = "" }: { active: bo
           <FloatField key="roll" label="Roll number" icon={Hash} type="text" autoComplete="off" maxLength={40} required value={secret} onChange={(e) => setSecret(e.target.value)} />
         )}
       </div>
-      {active && <Turnstile siteKey={siteKey} onToken={onToken} resetKey={resetKey} />}
+      {/* {_active && <Turnstile siteKey={siteKey} onToken={onToken} resetKey={resetKey} />} */}
       {error && (
         <motion.div key={errKey} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={SPRING_UI}>
           <ErrorText message={error} />

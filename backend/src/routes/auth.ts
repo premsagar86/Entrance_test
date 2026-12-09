@@ -9,7 +9,8 @@ import { memHit } from "../lib/mem-limit.js";
 import { MISSING_DOB_HASH, hashDob, normalizeDob, safeEqual } from "../lib/crypto.js";
 import { normalizePhone } from "../lib/phone.js";
 import { createSession, destroySession, getSession } from "../lib/session.js";
-import { verifyTurnstile } from "../lib/turnstile.js";
+// Turnstile verification disabled for slow/restricted networks (kept commented so it can be re-enabled easily):
+// import { verifyTurnstile } from "../lib/turnstile.js";
 import { audit } from "../lib/audit.js";
 
 export const authRouter = Router();
@@ -33,9 +34,10 @@ const adminLoginSchema = z.strictObject({
 
 authRouter.get("/config", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  const secret = process.env.TURNSTILE_SECRET?.trim();
-  const siteKey = secret ? process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || "" : "";
-  return res.json({ turnstileSiteKey: siteKey });
+  // Turnstile disabled for slow/restricted networks:
+  // const secret = process.env.TURNSTILE_SECRET?.trim();
+  // const siteKey = secret ? process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || "" : "";
+  return res.json({ turnstileSiteKey: "" });
 });
 
 authRouter.get(
@@ -80,9 +82,9 @@ authRouter.post(
       return res.status(429).json({ error: "Too many attempts. Try again later." });
     }
 
-    if (!(await verifyTurnstile(body.turnstile, ip))) {
-      return res.status(400).json({ error: "Verification failed" });
-    }
+    // if (!(await verifyTurnstile(body.turnstile, ip))) {
+    //   return res.status(400).json({ error: "Verification failed" });
+    // }
 
     const student = await db.student.findUnique({ where: { email } });
     const pepper = env().DOB_PEPPER;
@@ -121,9 +123,9 @@ authRouter.post(
     if (!a.allowed || !b.allowed) {
       return res.status(429).json({ error: "Too many attempts. Please wait and try again." });
     }
-    if (!(await verifyTurnstile(body.turnstile, ip))) {
-      return res.status(400).json({ error: "Verification failed" });
-    }
+    // if (!(await verifyTurnstile(body.turnstile, ip))) {
+    //   return res.status(400).json({ error: "Verification failed" });
+    // }
 
     const admin = await db.admin.findUnique({ where: { email } });
     const stored = (admin ? normalizePhone(admin.phone) : null) ?? "0".repeat(15);
