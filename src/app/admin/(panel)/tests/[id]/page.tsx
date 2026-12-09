@@ -334,7 +334,7 @@ function SettingsPanel({ test, onSaved }: { test: TestDetail; onSaved: () => voi
         </div>
         <div />
         <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
-          <Toggle label="Show correct answers after submit" description="Otherwise students see only their score." checked={f.showAnswers} onChange={(v) => setF({ ...f, showAnswers: v })} />
+          <Toggle label="Show right/wrong answers & mistakes" description="Students see what they picked, what was wrong, and the correct answer once results are visible." checked={f.showAnswers} onChange={(v) => setF({ ...f, showAnswers: v })} />
         </div>
         <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
           <Toggle label="Hold results until I release them" description="Off means instant results." checked={f.holdResults} onChange={(v) => setF({ ...f, holdResults: v })} />

@@ -16,6 +16,7 @@ interface Row {
   status: "SUBMITTED" | "EXPIRED" | "IN_PROGRESS";
   submittedAt: string | null;
   released: boolean;
+  showAnswers?: boolean;
   score: number | null;
   totalMarks: number | null;
 }
@@ -55,6 +56,7 @@ export function ResultsHistory() {
                   <p className="mt-0.5 text-sm text-slate-500">Submitted {formatDate(r.submittedAt)}</p>
                 </div>
                 {r.status === "EXPIRED" && <Badge tone="amber">Time ran out</Badge>}
+                {r.released && r.showAnswers && <Badge tone="blue">Answers available</Badge>}
                 {r.released && r.score !== null && p !== null ? (
                   <div className="w-44 shrink-0">
                     <div className="flex justify-between font-mono text-sm">

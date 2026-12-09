@@ -10,7 +10,7 @@ import { GRACE_MS, finalizeAttempt } from "./attempts.js";
 export async function loadOwnedAttempt(attemptId: string, studentId: string) {
   const attempt = await db.attempt.findUnique({
     where: { id: attemptId },
-    include: { test: { select: { id: true, title: true, status: true, holdResults: true, showAnswers: true, resultsReleasedAt: true, totalMarks: true } } },
+    include: { test: { select: { id: true, title: true, status: true, holdResults: true, showAnswers: true, resultsReleasedAt: true, totalMarks: true, negativeMarking: true } } },
   });
   if (!attempt || attempt.studentId !== studentId) throw new HttpError(404, "Not found");
 
@@ -18,7 +18,7 @@ export async function loadOwnedAttempt(attemptId: string, studentId: string) {
     await finalizeAttempt(attempt.id, "EXPIRED");
     return db.attempt.findUniqueOrThrow({
       where: { id: attemptId },
-      include: { test: { select: { id: true, title: true, status: true, holdResults: true, showAnswers: true, resultsReleasedAt: true, totalMarks: true } } },
+      include: { test: { select: { id: true, title: true, status: true, holdResults: true, showAnswers: true, resultsReleasedAt: true, totalMarks: true, negativeMarking: true } } },
     });
   }
   return attempt;

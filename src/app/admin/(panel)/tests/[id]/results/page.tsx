@@ -3,7 +3,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowUpDown, BarChart3, ChevronRight, Download, Medal, RefreshCw, RotateCcw, Search, Send, Trophy } from "lucide-react";
+import { ArrowUpDown, BarChart3, ChevronRight, Download, Eye, EyeOff, Medal, RefreshCw, RotateCcw, Search, Send, Trophy } from "lucide-react";
 import { motion } from "motion/react";
 import { api, errorMessage, peekApi, prefetchApi } from "@/lib/client-api";
 import { Avatar, Badge, Button, Empty, LinkButton, PageHeader, Panel, Select, Skeleton, SkeletonCards, SkeletonRows, Spinner, formatDate } from "@/components/admin";
@@ -39,7 +39,7 @@ interface Person {
   attemptId?: string;
 }
 interface Data {
-  test: { id: string; title: string; status: string; totalMarks: number; questionCount: number; holdResults: boolean; resultsReleasedAt: string | null };
+  test: { id: string; title: string; status: string; totalMarks: number; questionCount: number; holdResults: boolean; showAnswers: boolean; resultsReleasedAt: string | null };
   rows: Row[];
   notStarted: Person[];
   inProgress: Person[];
@@ -74,6 +74,8 @@ export default function ResultsPage() {
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "rank", dir: 1 });
   const [open, setOpen] = useState<string | null>(null);
   const [releasing, setReleasing] = useState(false);
+  const [includeAnswers, setIncludeAnswers] = useState(true);
+  const [togglingAnswers, setTogglingAnswers] = useState(false);
   const toast = useToast();
   const pending = usePendingActions();
 
@@ -141,10 +143,28 @@ export default function ResultsPage() {
 
   async function release() {
     setReleasing(true);
-    const res = await api("POST", `/api/admin/tests/${id}/release`);
+    const res = await api("POST", `/api/admin/tests/${id}/release`, { showAnswers: includeAnswers });
     setReleasing(false);
     if (res.ok) {
-      toast("Results released. Students can now see their scores.");
+      toast(
+        includeAnswers
+          ? "Results released. Students can now see their scores and mistakes."
+          : "Results released. Students can now see their scores.",
+      );
+      load();
+    } else {
+      toast(errorMessage(res), "error");
+    }
+  }
+
+  async function toggleStudentAnswers() {
+    if (!data) return;
+    const next = !data.test.showAnswers;
+    setTogglingAnswers(true);
+    const res = await api("PATCH", `/api/admin/tests/${id}`, { showAnswers: next });
+    setTogglingAnswers(false);
+    if (res.ok) {
+      toast(next ? "Answer & mistake review is now visible to students." : "Answer review hidden from students (scores still visible).");
       load();
     } else {
       toast(errorMessage(res), "error");
@@ -187,14 +207,41 @@ export default function ResultsPage() {
         }
       />
 
-      {heldBack && (
+      {heldBack ? (
         <Panel className="mb-6 border-amber-300 bg-gradient-to-r from-amber-50/70 to-white">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <p className="font-semibold">Results are on hold</p>
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="space-y-1.5">
+              <p className="font-semibold text-slate-900">Results are on hold</p>
               <p className="text-sm text-slate-500">Students see &quot;result pending&quot; until you release them.</p>
+              <label className="flex cursor-pointer items-center gap-2 pt-1 text-sm text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={includeAnswers}
+                  onChange={(e) => setIncludeAnswers(e.target.checked)}
+                  className="h-4 w-4 rounded border-slate-300 text-brand-600 focus:ring-brand-500"
+                />
+                <span>Also show right/wrong answers &amp; mistakes to students</span>
+              </label>
             </div>
             <Button variant="primary" busy={releasing} onClick={release}><Send className="h-4 w-4" /> Release results</Button>
+          </div>
+        </Panel>
+      ) : (
+        <Panel className="mb-6 border-slate-200 bg-slate-50/60">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2.5 text-sm">
+              <Badge tone={test.showAnswers ? "green" : "gray"}>
+                {test.showAnswers ? "Answer review visible to students" : "Scores only (answers hidden)"}
+              </Badge>
+              <span className="text-slate-500">
+                {test.showAnswers
+                  ? "Students can see what they picked, what was wrong, and the correct answer."
+                  : "Students can see their score, but not question-by-question answers."}
+              </span>
+            </div>
+            <Button small busy={togglingAnswers} onClick={toggleStudentAnswers}>
+              {test.showAnswers ? <><EyeOff className="h-3.5 w-3.5" /> Hide answer review</> : <><Eye className="h-3.5 w-3.5" /> Show answers &amp; mistakes</>}
+            </Button>
           </div>
         </Panel>
       )}

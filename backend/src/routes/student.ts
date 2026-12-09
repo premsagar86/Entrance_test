@@ -354,14 +354,31 @@ studentRouter.get(
       db.answer.findMany({ where: { attemptId }, select: { questionId: true, selectedOption: true } }),
     ]);
     const picked = new Map(answers.map((a) => [a.questionId, a.selectedOption] as const));
-    const r = scoreAttempt(questions, picked);
+    const negativeMarking = attempt.test.negativeMarking ?? 0;
+    const r = scoreAttempt(questions, picked, negativeMarking);
     const score = attempt.score ?? Math.round(r.score);
     const total = r.totalMarks;
-    const review = attempt.test.showAnswers ? questions.map((q) => ({ ...q, selectedOption: picked.get(q.id) ?? null })) : undefined;
+    const review = attempt.test.showAnswers
+      ? questions.map((q) => {
+          const selectedOption = picked.get(q.id) ?? null;
+          const isCorrect = selectedOption !== null && q.correctOption !== null && selectedOption === q.correctOption;
+          const marksEarned =
+            selectedOption === null
+              ? 0
+              : isCorrect
+                ? q.marks
+                : negativeMarking > 0
+                  ? -Math.round(q.marks * negativeMarking * 100) / 100
+                  : 0;
+          return { ...q, selectedOption, marksEarned };
+        })
+      : undefined;
 
     return res.json({
       ...base,
       released: true,
+      showAnswers: attempt.test.showAnswers,
+      negativeMarking,
       score,
       totalMarks: total,
       percentage: total > 0 ? Math.round((score / total) * 1000) / 10 : 0,
@@ -381,7 +398,7 @@ studentRouter.get(
       where: { studentId, status: { not: "IN_PROGRESS" } },
       orderBy: { submittedAt: "desc" },
       take: 100,
-      select: { id: true, score: true, status: true, submittedAt: true, violationCount: true, terminationReason: true, test: { select: { title: true, totalMarks: true, holdResults: true, resultsReleasedAt: true } } },
+      select: { id: true, score: true, status: true, submittedAt: true, violationCount: true, terminationReason: true, test: { select: { title: true, totalMarks: true, holdResults: true, showAnswers: true, resultsReleasedAt: true } } },
     });
     return res.json({
       items: attempts.map((a) => {
@@ -394,6 +411,7 @@ studentRouter.get(
           violationCount: a.violationCount,
           terminationReason: a.terminationReason,
           released: visible,
+          showAnswers: visible && a.test.showAnswers,
           score: visible ? a.score : null,
           totalMarks: visible ? a.test.totalMarks : null,
         };

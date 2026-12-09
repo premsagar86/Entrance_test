@@ -3,7 +3,7 @@ import multer from "multer";
 import { z } from "zod";
 import { db } from "../lib/db.js";
 import { HttpError, assertSameOrigin, requireAdmin } from "../lib/auth.js";
-import { parseJson, parseParam, route } from "../lib/http.js";
+import { parseJson, parseParam, readBodyText, route } from "../lib/http.js";
 import { audit } from "../lib/audit.js";
 import { deleteTestCascade, syncTestTotalMarks } from "../lib/admin-tests.js";
 import { clearOptionCountsCache } from "../lib/question-cache.js";
@@ -49,6 +49,10 @@ const assignSchema = z.union([
   z.strictObject({ batches: z.array(z.string().min(1).max(60)).min(1).max(100) }),
   z.strictObject({ all: z.literal(true) }),
 ]);
+
+const releaseSchema = z.strictObject({
+  showAnswers: z.boolean().optional(),
+});
 
 const applyKeySchema = z.strictObject({
   entries: z.array(z.strictObject({ n: z.number().int().min(1).max(500), option: z.number().int().min(0).max(5) })).min(1).max(500),
@@ -298,12 +302,15 @@ adminTestsRouter.post(
     assertSameOrigin(req);
     const admin = await requireAdmin(req);
     const id = parseParam(idSchema, req.params.id);
+    const rawText = readBodyText(req, 4096).trim();
+    const parsed = rawText ? parseJson(req, releaseSchema, 4096) : {};
+    const showAnswers = parsed.showAnswers ?? true;
     const t = await db.test.findUnique({ where: { id }, select: { status: true } });
     if (!t) return res.status(404).json({ error: "Not found" });
     if (t.status === "DRAFT") return res.status(409).json({ error: "Publish the test first" });
-    await db.test.update({ where: { id }, data: { resultsReleasedAt: new Date() } });
-    await audit(`admin:${admin.userId}`, "test.release", { id });
-    return res.json({ ok: true });
+    await db.test.update({ where: { id }, data: { resultsReleasedAt: new Date(), showAnswers } });
+    await audit(`admin:${admin.userId}`, "test.release", { id, showAnswers });
+    return res.json({ ok: true, showAnswers });
   }),
 );
 

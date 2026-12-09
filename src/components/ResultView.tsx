@@ -2,9 +2,10 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, Clock, MinusCircle, PartyPopper, XCircle } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronDown, Clock, Eye, MinusCircle, PartyPopper, XCircle } from "lucide-react";
 import { motion } from "motion/react";
 import { api, errorMessage, peekApi } from "@/lib/client-api";
+import { countReviewOutcomes, filterReviewItems, formatOptionLabel, type ReviewFilter } from "@/lib/answer-review";
 import { Badge, Panel, Skeleton, formatDate } from "@/components/admin";
 import { CountUp, SPRING_SOFT, SPRING_UI, SpringIn } from "@/components/motion";
 import { ErrorText } from "@/components/ui";
@@ -16,6 +17,7 @@ interface ReviewItem {
   correctOption: number | null;
   explanation: string | null;
   marks: number;
+  marksEarned?: number;
   selectedOption: number | null;
 }
 interface Result {
@@ -25,6 +27,8 @@ interface Result {
   violationCount?: number;
   terminationReason?: string | null;
   released: boolean;
+  showAnswers?: boolean;
+  negativeMarking?: number;
   score?: number;
   totalMarks?: number;
   percentage?: number;
@@ -40,6 +44,9 @@ export function ResultView({ attemptId }: { attemptId: string }) {
   const [data, setData] = useState<Result | null>(() => peekApi<Result>(`/api/student/attempts/${attemptId}/result`)?.data ?? null);
   const [error, setError] = useState("");
   const [drawn, setDrawn] = useState(false);
+  const [filter, setFilter] = useState<ReviewFilter>("all");
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [expandAll, setExpandAll] = useState(false);
 
   useEffect(() => {
     api<Result>("GET", `/api/student/attempts/${attemptId}/result`).then((res) => {
@@ -167,44 +174,195 @@ export function ResultView({ attemptId }: { attemptId: string }) {
         </div>
       </Panel>
 
-      {data.review && (
-        <Panel index={1} title="Review your answers">
-          <ol className="space-y-4">
-            {data.review.map((q, i) => {
-              const ok = q.selectedOption !== null && q.selectedOption === q.correctOption;
-              return (
-                <motion.li
-                  key={q.id}
-                  initial={{ opacity: 0, y: 12 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ ...SPRING_SOFT, delay: Math.min(i, 10) * 0.03 }}
-                  className={`rounded-xl border p-4 ${q.selectedOption === null ? "border-slate-200" : ok ? "border-emerald-200 bg-emerald-50/30" : "border-red-200 bg-red-50/30"}`}
+      {data.review ? (
+        (() => {
+          const counts = countReviewOutcomes(data.review);
+          const visibleItems = filterReviewItems(data.review, filter);
+          const filterTabs: { key: ReviewFilter; label: string; count: number; tone: string }[] = [
+            { key: "all", label: "All", count: counts.all, tone: "bg-slate-900 text-white" },
+            { key: "wrong", label: "Wrong", count: counts.wrong, tone: "bg-red-600 text-white" },
+            { key: "skipped", label: "Skipped", count: counts.skipped, tone: "bg-slate-600 text-white" },
+            { key: "correct", label: "Correct", count: counts.correct, tone: "bg-emerald-600 text-white" },
+          ];
+          return (
+            <Panel
+              index={1}
+              title="Answer & mistake review"
+              description="Compare what you picked with the correct answer for every question."
+            >
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter answers by result">
+                  {filterTabs.map((t) => {
+                    const active = filter === t.key;
+                    return (
+                      <button
+                        key={t.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={active}
+                        onClick={() => setFilter(t.key)}
+                        className={`rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                          active ? t.tone : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                        }`}
+                      >
+                        {t.label} ({t.count})
+                      </button>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = !expandAll;
+                    setExpandAll(next);
+                    setExpanded({});
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50"
                 >
-                  <div className="flex items-center gap-2 text-sm">
-                    <span className="font-mono font-semibold text-slate-500">Q{i + 1}</span>
-                    {q.selectedOption === null ? <Badge>Skipped</Badge> : ok ? <Badge tone="green">Correct</Badge> : <Badge tone="red">Wrong</Badge>}
-                  </div>
-                  <p className="mt-2 whitespace-pre-wrap font-medium text-slate-900">{q.text}</p>
-                  <ul className="mt-3 space-y-1.5 text-sm">
-                    {q.options.map((o, j) => {
-                      const isCorrect = q.correctOption === j;
-                      const isPicked = q.selectedOption === j;
-                      return (
-                        <li key={j} className={`flex items-center gap-2 rounded-lg px-3 py-1.5 ${isCorrect ? "bg-emerald-100/70 text-emerald-900 ring-1 ring-emerald-200" : isPicked ? "bg-red-100/70 text-red-900 ring-1 ring-red-200" : "bg-white/70"}`}>
-                          <span className="font-semibold">{LETTERS[j]}.</span>
-                          <span>{o}</span>
-                          <span className="ml-auto flex items-center gap-1 text-xs font-medium">
-                            {isCorrect ? <><CheckCircle2 className="h-3.5 w-3.5" /> Correct answer</> : isPicked ? <><XCircle className="h-3.5 w-3.5" /> Your answer</> : ""}
-                          </span>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  {q.explanation && <p className="mt-3 rounded-lg bg-white/80 px-3 py-2 text-sm text-slate-600">{q.explanation}</p>}
-                </motion.li>
-              );
-            })}
-          </ol>
+                  <Eye className="h-3.5 w-3.5" />
+                  {expandAll ? "Compact view" : "Show all options"}
+                </button>
+              </div>
+
+              {visibleItems.length === 0 ? (
+                <p className="rounded-xl border border-dashed border-slate-200 px-4 py-8 text-center text-sm text-slate-500">
+                  {filter === "wrong"
+                    ? "No wrong answers in this test."
+                    : filter === "skipped"
+                      ? "No skipped questions in this test."
+                      : "No questions match this filter."}
+                </p>
+              ) : (
+                <ol className="space-y-3">
+                  {visibleItems.map(({ item: q, number, status }, i) => {
+                    const isOpen = expanded[q.id] ?? expandAll;
+                    const chosenLabel = formatOptionLabel(q.options, q.selectedOption);
+                    const correctLabel = q.correctOption !== null ? formatOptionLabel(q.options, q.correctOption) : null;
+                    const cardTone =
+                      status === "skipped"
+                        ? "border-slate-200 bg-white"
+                        : status === "correct"
+                          ? "border-emerald-200 bg-emerald-50/40"
+                          : "border-red-200 bg-red-50/40";
+                    return (
+                      <motion.li
+                        key={q.id}
+                        initial={{ opacity: 0, y: 10 }}
+                        animate={{ opacity: 1, y: 0 }}
+                        transition={{ ...SPRING_SOFT, delay: Math.min(i, 10) * 0.02 }}
+                        className={`rounded-xl border p-3.5 sm:p-4 ${cardTone}`}
+                      >
+                        <div className="flex items-start justify-between gap-3">
+                          <p className="whitespace-pre-wrap text-sm font-medium text-slate-900">
+                            <span className="mr-1.5 font-mono font-semibold text-slate-500">Q{number}</span>
+                            {q.text}
+                          </p>
+                          <div className="flex shrink-0 items-center gap-1.5">
+                            {typeof q.marksEarned === "number" && (
+                              <span
+                                className={`font-mono text-xs font-semibold ${
+                                  q.marksEarned > 0
+                                    ? "text-emerald-700"
+                                    : q.marksEarned < 0
+                                      ? "text-red-700"
+                                      : "text-slate-400"
+                                }`}
+                              >
+                                {q.marksEarned > 0 ? `+${q.marksEarned}` : q.marksEarned}
+                              </span>
+                            )}
+                            {status === "skipped" ? (
+                              <Badge>Skipped</Badge>
+                            ) : status === "correct" ? (
+                              <Badge tone="green">Correct</Badge>
+                            ) : (
+                              <Badge tone="red">Wrong</Badge>
+                            )}
+                          </div>
+                        </div>
+
+                        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                          <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <span>
+                              Chosen:{" "}
+                              <strong className={status === "wrong" ? "text-red-700" : status === "correct" ? "text-emerald-800" : "text-slate-700"}>
+                                {chosenLabel}
+                              </strong>
+                            </span>
+                            {status !== "correct" && correctLabel && (
+                              <>
+                                <span className="text-slate-300">·</span>
+                                <span>
+                                  Correct: <strong className="text-emerald-700">{correctLabel}</strong>
+                                </span>
+                              </>
+                            )}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => setExpanded((prev) => ({ ...prev, [q.id]: !isOpen }))}
+                            className="inline-flex items-center gap-1 font-medium text-slate-500 hover:text-brand-600"
+                          >
+                            {isOpen ? "Hide options" : "All options"}
+                            <ChevronDown className={`h-3.5 w-3.5 transition-transform ${isOpen ? "rotate-180" : ""}`} />
+                          </button>
+                        </div>
+
+                        {isOpen && (
+                          <ul className="mt-3 space-y-1.5 text-sm">
+                            {q.options.map((o, j) => {
+                              const isCorrect = q.correctOption === j;
+                              const isPicked = q.selectedOption === j;
+                              return (
+                                <li
+                                  key={j}
+                                  className={`flex items-center gap-2 rounded-lg px-3 py-1.5 ${
+                                    isCorrect
+                                      ? "bg-emerald-100/70 text-emerald-900 ring-1 ring-emerald-200"
+                                      : isPicked
+                                        ? "bg-red-100/70 text-red-900 ring-1 ring-red-200"
+                                        : "bg-white/80"
+                                  }`}
+                                >
+                                  <span className="font-semibold">{LETTERS[j] ?? j + 1}.</span>
+                                  <span>{o}</span>
+                                  <span className="ml-auto flex shrink-0 items-center gap-1 text-xs font-medium">
+                                    {isCorrect ? (
+                                      <>
+                                        <CheckCircle2 className="h-3.5 w-3.5" /> Correct answer
+                                      </>
+                                    ) : isPicked ? (
+                                      <>
+                                        <XCircle className="h-3.5 w-3.5" /> Your answer
+                                      </>
+                                    ) : (
+                                      ""
+                                    )}
+                                  </span>
+                                </li>
+                              );
+                            })}
+                          </ul>
+                        )}
+
+                        {q.explanation && (
+                          <p className="mt-3 rounded-lg bg-white/85 px-3 py-2 text-xs text-slate-600 sm:text-sm">
+                            <span className="font-semibold text-slate-700">Explanation:</span> {q.explanation}
+                          </p>
+                        )}
+                      </motion.li>
+                    );
+                  })}
+                </ol>
+              )}
+            </Panel>
+          );
+        })()
+      ) : (
+        <Panel index={1} className="border-slate-200 bg-slate-50/60">
+          <p className="text-sm text-slate-600">
+            Detailed question-by-question answer review is not enabled for this test yet. Once your administrator enables answer review, your selected answers and mistakes will appear here.
+          </p>
         </Panel>
       )}
     </div>
