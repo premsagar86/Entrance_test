@@ -151,16 +151,20 @@ adminCoreRouter.get(
     const where = q
       ? { OR: [{ email: { contains: q, mode: "insensitive" as const } }, { name: { contains: q, mode: "insensitive" as const } }, { rollNo: { contains: q, mode: "insensitive" as const } }] }
       : {};
-    const [items, total] = await Promise.all([
+    const [rawItems, total] = await Promise.all([
       db.student.findMany({
         where,
         orderBy: { createdAt: "desc" },
         skip: (page - 1) * 50,
         take: 50,
-        select: { id: true, email: true, name: true, rollNo: true, batch: true, createdAt: true },
+        select: { id: true, email: true, name: true, rollNo: true, batch: true, dobHash: true, createdAt: true },
       }),
       db.student.count({ where }),
     ]);
+    const items = rawItems.map(({ dobHash, ...rest }) => ({
+      ...rest,
+      hasDob: dobHash !== MISSING_DOB_HASH,
+    }));
     return res.json({ items, total, page });
   }),
 );
@@ -251,15 +255,21 @@ adminCoreRouter.patch(
       return res.status(400).json({ error: "Roll number cannot be cleared when DOB is missing" });
     }
 
+    let updated;
     try {
-      await db.student.update({ where: { id }, data });
+      updated = await db.student.update({
+        where: { id },
+        data,
+        select: { id: true, email: true, name: true, rollNo: true, batch: true, dobHash: true, createdAt: true },
+      });
     } catch (e) {
       if ((e as { code?: string }).code === "P2025") return res.status(404).json({ error: "Not found" });
       if ((e as { code?: string }).code === "P2002") return res.status(409).json({ error: "Email or roll number already exists" });
       throw e;
     }
     await audit(`admin:${admin.userId}`, "student.update", { id });
-    return res.json({ ok: true });
+    const { dobHash, ...student } = updated;
+    return res.json({ ok: true, student: { ...student, hasDob: dobHash !== MISSING_DOB_HASH } });
   }),
 );
 

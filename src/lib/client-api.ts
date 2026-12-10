@@ -79,6 +79,7 @@ function invalidateAfterMutation(url: string) {
   }
   if (url.startsWith("/api/admin/students")) {
     invalidateApiCache("/api/admin/students");
+    invalidateApiCache("/api/admin/batches");
     return;
   }
   if (url.startsWith("/api/admin/documents")) {
