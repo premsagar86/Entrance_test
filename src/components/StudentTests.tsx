@@ -27,6 +27,7 @@ interface Item {
   expiresAt?: string | null;
   violationCount?: number;
   maxWarnings?: number;
+  tabSwitchGuard?: boolean;
   resultVisible: boolean;
   score: number | null;
 }
@@ -177,7 +178,7 @@ function TestRow({ t, i, nowMs, continuing, onContinue }: { t: Item; i: number; 
         <div className="flex flex-wrap items-center gap-2">
           <h3 className="font-semibold leading-snug text-slate-900">{t.title}</h3>
           <Badge tone={s.tone} live={t.state === "in_progress" || t.state === "open"}>{s.text}</Badge>
-          {t.state === "in_progress" && (t.violationCount ?? 0) > 0 && (
+          {t.state === "in_progress" && t.tabSwitchGuard !== false && (t.violationCount ?? 0) > 0 && (
             <Badge tone="amber">{t.violationCount}/{t.maxWarnings ?? 3} warnings</Badge>
           )}
         </div>
@@ -295,7 +296,7 @@ export function StudentDashboard({ profile }: { profile: { name: string; rollNo?
     async (t: Item) => {
       if (continuingId) return;
       setContinuingId(t.id);
-      if (t.attemptId) {
+      if (t.attemptId && t.tabSwitchGuard !== false) {
         // If leaving the exam did not already record a strike (e.g. killed tab/browser), record 1 on Continue.
         let exitAlreadyCounted = false;
         try {

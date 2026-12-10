@@ -70,7 +70,7 @@ export function ResultView({ attemptId }: { attemptId: string }) {
     };
   }, [attemptId]);
 
-  useStudentLiveUpdates(["results"], refresh);
+  useStudentLiveUpdates(["results", "tests"], refresh);
 
   // Draw the ring on the next frame so the stroke animates from empty.
   useEffect(() => {
@@ -123,6 +123,7 @@ export function ResultView({ attemptId }: { attemptId: string }) {
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-lg font-semibold text-slate-900">{data.testTitle}</h1>
                 {data.terminationReason === "MAX_TAB_VIOLATIONS" && <Badge tone="red">Auto-submitted after tab-switch limit</Badge>}
+                {data.terminationReason === "TEST_STOPPED" && <Badge tone="amber">Stopped by administrator</Badge>}
               </div>
               <p className="mt-1 text-sm text-slate-600">Your test was submitted on {formatDate(data.submittedAt)}. Your result has not been released yet. Please check back later.</p>
             </div>
@@ -146,6 +147,7 @@ export function ResultView({ attemptId }: { attemptId: string }) {
           <h1 className="text-xl font-bold tracking-tight text-slate-900">{data.testTitle}</h1>
           <div className="flex flex-wrap items-center gap-2">
             {data.terminationReason === "MAX_TAB_VIOLATIONS" && <Badge tone="red">Auto-submitted after tab-switch limit</Badge>}
+            {data.terminationReason === "TEST_STOPPED" && <Badge tone="amber">Stopped by administrator</Badge>}
             {data.status === "EXPIRED" && <Badge tone="amber">Auto-submitted when time ran out</Badge>}
           </div>
         </div>

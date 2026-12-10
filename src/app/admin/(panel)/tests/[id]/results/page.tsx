@@ -9,6 +9,7 @@ import { api, errorMessage, peekApi, prefetchApi } from "@/lib/client-api";
 import { notifyLiveUpdate } from "@/lib/live-updates";
 import { Avatar, Badge, Button, Empty, LinkButton, PageHeader, Panel, Select, Skeleton, SkeletonCards, SkeletonRows, Spinner, formatDate } from "@/components/admin";
 import { CountUp, Expand, SPRING_SOFT, SpringIn } from "@/components/motion";
+import { StopTestControl } from "@/components/StopTestControl";
 import { usePendingActions, useToast } from "@/components/Toast";
 import { ErrorText, Segmented } from "@/components/ui";
 
@@ -215,7 +216,10 @@ export default function ResultsPage() {
         <Panel className="mb-6 border-amber-300 bg-gradient-to-r from-amber-50/70 to-white">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div className="space-y-1.5">
-              <p className="font-semibold text-slate-900">Results are on hold</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <p className="font-semibold text-slate-900">Results are on hold</p>
+                {test.status === "CLOSED" && <Badge tone="red">Test stopped</Badge>}
+              </div>
               <p className="text-sm text-slate-500">Students see &quot;result pending&quot; until you release them.</p>
               <label className="flex cursor-pointer items-center gap-2 pt-1 text-sm text-slate-700">
                 <input
@@ -227,13 +231,19 @@ export default function ResultsPage() {
                 <span>Also show right/wrong answers &amp; mistakes to students</span>
               </label>
             </div>
-            <Button variant="primary" busy={releasing} onClick={release}><Send className="h-4 w-4" /> Release results</Button>
+            <div className="flex flex-wrap items-center gap-2.5">
+              {test.status === "PUBLISHED" && (
+                <StopTestControl testId={id} testTitle={test.title} inProgressCount={data.inProgress.length} onStopped={load} />
+              )}
+              <Button variant="primary" busy={releasing} onClick={release}><Send className="h-4 w-4" /> Release results</Button>
+            </div>
           </div>
         </Panel>
       ) : (
         <Panel className="mb-6 border-slate-200 bg-slate-50/60">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-2.5 text-sm">
+              {test.status === "CLOSED" && <Badge tone="red">Test stopped</Badge>}
               <Badge tone={test.showAnswers ? "green" : "gray"}>
                 {test.showAnswers ? "Answer review visible to students" : "Scores only (answers hidden)"}
               </Badge>
@@ -243,9 +253,14 @@ export default function ResultsPage() {
                   : "Students can see their score, but not question-by-question answers."}
               </span>
             </div>
-            <Button small busy={togglingAnswers} onClick={toggleStudentAnswers}>
-              {test.showAnswers ? <><EyeOff className="h-3.5 w-3.5" /> Hide answer review</> : <><Eye className="h-3.5 w-3.5" /> Show answers &amp; mistakes</>}
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {test.status === "PUBLISHED" && (
+                <StopTestControl small testId={id} testTitle={test.title} inProgressCount={data.inProgress.length} onStopped={load} />
+              )}
+              <Button small busy={togglingAnswers} onClick={toggleStudentAnswers}>
+                {test.showAnswers ? <><EyeOff className="h-3.5 w-3.5" /> Hide answer review</> : <><Eye className="h-3.5 w-3.5" /> Show answers &amp; mistakes</>}
+              </Button>
+            </div>
           </div>
         </Panel>
       )}
@@ -412,6 +427,7 @@ export default function ResultsPage() {
                           <div className="flex flex-wrap items-center gap-1.5">
                             <span>{mins(r.timeTakenSec)}</span>
                             {r.status === "EXPIRED" && <Badge tone="amber">auto</Badge>}
+                            {r.terminationReason === "TEST_STOPPED" && <Badge tone="amber">stopped</Badge>}
                             {r.terminationReason === "MAX_TAB_VIOLATIONS" ? (
                               <Badge tone="red">tab limit ({r.violationCount ?? 4})</Badge>
                             ) : (r.violationCount ?? 0) > 0 ? (
@@ -528,6 +544,8 @@ function AttemptDetail({ attemptId, onReset }: { attemptId: string; onReset: () 
           <p className="text-sm text-slate-500">Started {formatDate(d.startedAt)}{d.submittedAt ? `, submitted ${formatDate(d.submittedAt)}` : ""}</p>
           {d.terminationReason === "MAX_TAB_VIOLATIONS" ? (
             <Badge tone="red">Auto-submitted after tab limit ({d.violationCount ?? 4} violations)</Badge>
+          ) : d.terminationReason === "TEST_STOPPED" ? (
+            <Badge tone="amber">Stopped by admin</Badge>
           ) : (d.violationCount ?? 0) > 0 ? (
             <Badge tone="amber">{d.violationCount} tab-switch warnings</Badge>
           ) : null}

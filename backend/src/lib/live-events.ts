@@ -1,6 +1,6 @@
 import type { Request, Response } from "express";
 
-export type LiveEventKind = "tests" | "results";
+export type LiveEventKind = "tests" | "results" | "profile";
 
 export interface LiveEventPayload {
   id: number;

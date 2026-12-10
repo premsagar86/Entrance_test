@@ -9,6 +9,10 @@ describe("formatCsvResultStatus", () => {
       "Auto-submitted (tab switches)",
     );
     assert.equal(
+      formatCsvResultStatus({ status: "SUBMITTED", terminationReason: "TEST_STOPPED" }),
+      "Stopped by admin",
+    );
+    assert.equal(
       formatCsvResultStatus({ status: "EXPIRED", terminationReason: "EXPIRED" }),
       "Auto-submitted (timeout)",
     );

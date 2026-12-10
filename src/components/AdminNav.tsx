@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { BookOpen, ChevronLeft, Compass, FileUp, GraduationCap, HelpCircle, Home, LayoutDashboard, Menu, Trophy, User, Users, X, type LucideIcon } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { prefetchApi } from "@/lib/client-api";
+import { useStudentLiveUpdates } from "@/lib/live-updates";
 import { useTabGuard } from "@/lib/tab-guard";
 import { HoverMenu, HoverMenuItem } from "@/components/HoverMenu";
 import { LogoutButton } from "@/components/LogoutButton";
@@ -43,6 +44,12 @@ export function AdminSidebar({ adminName, children }: { adminName: string; child
 }
 
 export function StudentSidebar({ name, children }: { name: string; children: ReactNode }) {
+  const router = useRouter();
+  const refreshProfile = useCallback(() => {
+    router.refresh();
+  }, [router]);
+  useStudentLiveUpdates(["profile"], refreshProfile);
+
   return (
     <PortalSidebar name={name} role="Student" panelLabel="Student Portal" logoutTo="/login" items={STUDENT_ITEMS}>
       {children}

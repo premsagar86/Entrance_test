@@ -2,42 +2,126 @@
 
 import { useEffect, useRef } from "react";
 import { invalidateApiCache } from "@/lib/client-api";
+import { LIVE_CHANNEL_NAME, LIVE_STORAGE_KEY, notifyLiveUpdate, shouldHandleLiveEvent, type LiveEventKind } from "@/lib/live-channel";
 
-export type LiveEventKind = "tests" | "results";
+export { notifyLiveUpdate, shouldHandleLiveEvent, type LiveEventKind };
 
-const CHANNEL_NAME = "aptitude:live-updates";
-const STORAGE_KEY = "aptitude:live-ping";
 const STREAM_URL = "/api/student/stream";
 const COALESCE_MS = 80;
+const RECONNECT_MS = 3000;
 
-/** Validates whether an incoming live event kind matches the watched kinds. */
-export function shouldHandleLiveEvent(kind: unknown, watched: readonly LiveEventKind[]): boolean {
-  return typeof kind === "string" && (watched as readonly string[]).includes(kind);
+interface Listener {
+  watched: LiveEventKind[];
+  onTrigger: () => void;
+  lastTrigger: number;
 }
 
-/** Notifies open tabs in the same browser immediately (< 1ms) after an admin publish/release/update. */
-export function notifyLiveUpdate(kind: LiveEventKind, testId?: string) {
-  if (typeof window === "undefined") return;
-  const payload = { kind, ...(testId ? { testId } : {}), at: Date.now(), nonce: Math.random() };
-  try {
-    if (typeof BroadcastChannel !== "undefined") {
-      const bc = new BroadcastChannel(CHANNEL_NAME);
-      bc.postMessage(payload);
-      bc.close();
+const listeners = new Set<Listener>();
+let teardownHub: (() => void) | null = null;
+
+function dispatch(kind?: LiveEventKind) {
+  invalidateApiCache("/api/student/");
+  const now = Date.now();
+  for (const sub of [...listeners]) {
+    if (kind && !shouldHandleLiveEvent(kind, sub.watched)) continue;
+    if (now - sub.lastTrigger < COALESCE_MS) continue;
+    sub.lastTrigger = now;
+    sub.onTrigger();
+  }
+}
+
+function startHub(): () => void {
+  let es: EventSource | null = null;
+  let bc: BroadcastChannel | null = null;
+  let reconnectTimer: number | null = null;
+  let needsResyncOnOpen = false;
+  let disposed = false;
+
+  const clearReconnect = () => {
+    if (reconnectTimer !== null) {
+      window.clearTimeout(reconnectTimer);
+      reconnectTimer = null;
     }
-  } catch {
-    /* ignore BroadcastChannel errors */
+  };
+
+  const connectStream = () => {
+    if (disposed || typeof EventSource === "undefined") return;
+    clearReconnect();
+    es?.close();
+    es = new EventSource(STREAM_URL);
+    es.addEventListener("update", (ev: MessageEvent<string>) => {
+      try {
+        const parsed = JSON.parse(ev.data) as { kind?: LiveEventKind };
+        dispatch(parsed.kind);
+      } catch {
+        dispatch();
+      }
+    });
+    es.onopen = () => {
+      if (needsResyncOnOpen) {
+        needsResyncOnOpen = false;
+        dispatch();
+      }
+    };
+    es.onerror = () => {
+      needsResyncOnOpen = true;
+      if (es && es.readyState === EventSource.CLOSED && !disposed && reconnectTimer === null) {
+        reconnectTimer = window.setTimeout(() => {
+          reconnectTimer = null;
+          connectStream();
+        }, RECONNECT_MS);
+      }
+    };
+  };
+
+  connectStream();
+
+  if (typeof BroadcastChannel !== "undefined") {
+    bc = new BroadcastChannel(LIVE_CHANNEL_NAME);
+    bc.onmessage = (ev: MessageEvent<{ kind?: LiveEventKind }>) => {
+      dispatch(ev.data?.kind);
+    };
   }
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-  } catch {
-    /* ignore storage quota/privacy errors */
-  }
+
+  const onStorage = (e: StorageEvent) => {
+    if (e.key !== LIVE_STORAGE_KEY || !e.newValue) return;
+    try {
+      const parsed = JSON.parse(e.newValue) as { kind?: LiveEventKind };
+      dispatch(parsed.kind);
+    } catch {
+      dispatch();
+    }
+  };
+
+  const onVisible = () => {
+    if (document.visibilityState === "visible") dispatch();
+  };
+  const onFocus = () => dispatch();
+  const onOnline = () => {
+    dispatch();
+    if (!es || es.readyState === EventSource.CLOSED) connectStream();
+  };
+
+  window.addEventListener("storage", onStorage);
+  window.addEventListener("focus", onFocus);
+  window.addEventListener("online", onOnline);
+  document.addEventListener("visibilitychange", onVisible);
+
+  return () => {
+    disposed = true;
+    clearReconnect();
+    es?.close();
+    bc?.close();
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener("focus", onFocus);
+    window.removeEventListener("online", onOnline);
+    document.removeEventListener("visibilitychange", onVisible);
+  };
 }
 
 /**
- * Subscribes a student portal view to real-time backend SSE pushes, same-browser BroadcastChannel/storage
- * notifications, and instant tab-focus/visibility re-syncs.
+ * Subscribes a student portal view to a shared real-time SSE stream, same-browser broadcasts,
+ * and instant tab-focus/visibility/online re-syncs without needing manual page refreshes.
  */
 export function useStudentLiveUpdates(kinds: readonly LiveEventKind[], onUpdate: () => void) {
   const onUpdateRef = useRef(onUpdate);
@@ -49,73 +133,21 @@ export function useStudentLiveUpdates(kinds: readonly LiveEventKind[], onUpdate:
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-    const watched = (kindsKey ? kindsKey.split(",") : []) as LiveEventKind[];
-    let lastTrigger = 0;
-
-    const trigger = () => {
-      const now = Date.now();
-      if (now - lastTrigger < COALESCE_MS) return;
-      lastTrigger = now;
-      invalidateApiCache("/api/student/");
-      onUpdateRef.current();
+    const sub: Listener = {
+      watched: (kindsKey ? kindsKey.split(",") : []) as LiveEventKind[],
+      onTrigger: () => onUpdateRef.current(),
+      lastTrigger: 0,
     };
-
-    let es: EventSource | null = null;
-    let needsResyncOnOpen = false;
-    if (typeof EventSource !== "undefined") {
-      es = new EventSource(STREAM_URL);
-      es.addEventListener("update", (ev: MessageEvent<string>) => {
-        try {
-          const parsed = JSON.parse(ev.data) as { kind?: unknown };
-          if (shouldHandleLiveEvent(parsed.kind, watched)) trigger();
-        } catch {
-          trigger();
-        }
-      });
-      es.onopen = () => {
-        if (needsResyncOnOpen) {
-          needsResyncOnOpen = false;
-          trigger();
-        }
-      };
-      es.onerror = () => {
-        needsResyncOnOpen = true;
-      };
+    listeners.add(sub);
+    if (!teardownHub) {
+      teardownHub = startHub();
     }
-
-    let bc: BroadcastChannel | null = null;
-    if (typeof BroadcastChannel !== "undefined") {
-      bc = new BroadcastChannel(CHANNEL_NAME);
-      bc.onmessage = (ev: MessageEvent<{ kind?: unknown }>) => {
-        if (shouldHandleLiveEvent(ev.data?.kind, watched)) trigger();
-      };
-    }
-
-    const onStorage = (e: StorageEvent) => {
-      if (e.key !== STORAGE_KEY || !e.newValue) return;
-      try {
-        const parsed = JSON.parse(e.newValue) as { kind?: unknown };
-        if (shouldHandleLiveEvent(parsed.kind, watched)) trigger();
-      } catch {
-        trigger();
-      }
-    };
-
-    const onVisible = () => {
-      if (document.visibilityState === "visible") trigger();
-    };
-    const onFocus = () => trigger();
-
-    window.addEventListener("storage", onStorage);
-    window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onVisible);
-
     return () => {
-      es?.close();
-      bc?.close();
-      window.removeEventListener("storage", onStorage);
-      window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onVisible);
+      listeners.delete(sub);
+      if (listeners.size === 0 && teardownHub) {
+        teardownHub();
+        teardownHub = null;
+      }
     };
   }, [kindsKey]);
 }

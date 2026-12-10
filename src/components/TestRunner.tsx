@@ -9,6 +9,7 @@ import { api, errorMessage, invalidateApiCache, peekApi, type ApiResult } from "
 import { countdownTone, effectiveTestMs, formatCountdown, useServerNow } from "@/lib/countdown";
 import type { EventType } from "@/lib/attempt-events";
 import { clearPendingAnswers, mergeRecoveredAnswers, readPendingAnswers, writePendingAnswers } from "@/lib/pending-answers";
+import { useStudentLiveUpdates } from "@/lib/live-updates";
 import { useTabGuard } from "@/lib/tab-guard";
 import { Button, Spinner } from "@/components/admin";
 import { Modal } from "@/components/Modal";
@@ -25,6 +26,7 @@ interface TestInfo {
   startAt: string | null;
   endAt: string | null;
   expiresAt?: string | null;
+  tabSwitchGuard?: boolean;
   state: "upcoming" | "open" | "closed" | "in_progress" | "submitted" | "expired";
   attemptId: string | null;
 }
@@ -42,6 +44,7 @@ interface StartResponse {
   resumed?: boolean;
   violationCount?: number;
   maxWarnings?: number;
+  tabSwitchGuard?: boolean;
   questions: RunQuestion[];
   answers: Record<string, number | null>;
 }
@@ -109,6 +112,7 @@ export function TestRunner({ testId }: { testId: string }) {
   const [warningModal, setWarningModal] = useState<{ count: number; max: number; reason: string; needsFullscreen: boolean } | null>(null);
   const [guardNotice, setGuardNotice] = useState("");
   const [submitMode, setSubmitMode] = useState<"manual" | "expired" | "violations">("manual");
+  const [guardEnabled, setGuardEnabled] = useState(true);
   const [introOffsetMs, setIntroOffsetMs] = useState<number>(() => {
     const c = peekApi<{ serverNow?: number }>("/api/student/tests");
     return typeof c?.data.serverNow === "number" ? c.data.serverNow - Date.now() : 0;
@@ -132,6 +136,7 @@ export function TestRunner({ testId }: { testId: string }) {
   const exitViolationSent = useRef(false);
   const warningOpenRef = useRef(false);
   const knownAttemptIdRef = useRef<string | null>(null);
+  const guardEnabledRef = useRef(true);
   const reportViolationRef = useRef<(type: EventType, reason: string) => void>(() => {});
   const introNowMs = useServerNow(
     introOffsetMs,
@@ -141,9 +146,9 @@ export function TestRunner({ testId }: { testId: string }) {
 
   const { extraTabs, requestCloseOtherTabs } = useTabGuard("exam", {
     testId,
-    enabled: phase !== "blocked" && phase !== "submitting",
+    enabled: guardEnabled && phase !== "blocked" && phase !== "submitting",
     onExtraTabOpened: () => {
-      if (phase === "running") {
+      if (guardEnabledRef.current && phase === "running") {
         reportViolationRef.current("DUPLICATE_TAB", "Another platform tab was opened during the exam.");
       }
     },
@@ -181,6 +186,9 @@ export function TestRunner({ testId }: { testId: string }) {
       return setPhase("blocked");
     }
     const d = res.data;
+    const guard = d.tabSwitchGuard ?? true;
+    guardEnabledRef.current = guard;
+    setGuardEnabled(guard);
     try {
       localStorage.removeItem(`${EXIT_COUNTED_PREFIX}${d.attemptId}`);
     } catch {}
@@ -192,7 +200,7 @@ export function TestRunner({ testId }: { testId: string }) {
     maxWarningsRef.current = serverMax;
     setWarnings(initialWarnings);
     setMaxWarnings(serverMax);
-    if ((d.resumed || initialWarnings > 0) && initialWarnings > 0 && initialWarnings <= serverMax) {
+    if (guard && (d.resumed || initialWarnings > 0) && initialWarnings > 0 && initialWarnings <= serverMax) {
       lastViolationAt.current = Date.now();
       setWarningModal({
         count: initialWarnings,
@@ -200,6 +208,8 @@ export function TestRunner({ testId }: { testId: string }) {
         reason: "Leaving or switching away from the exam was recorded as a warning.",
         needsFullscreen: needsDesktopFullscreen() && !document.fullscreenElement,
       });
+    } else if (!guard) {
+      setWarningModal(null);
     }
     const { merged, recovered } = mergeRecoveredAnswers(
       d.answers ?? {},
@@ -220,6 +230,9 @@ export function TestRunner({ testId }: { testId: string }) {
   useEffect(() => {
     let handledCached = false;
     const applyTest = (t: TestInfo) => {
+      const guard = t.tabSwitchGuard ?? true;
+      guardEnabledRef.current = guard;
+      setGuardEnabled(guard);
       knownAttemptIdRef.current = t.attemptId;
       setInfo(t);
       if ((t.state === "submitted" || t.state === "expired") && t.attemptId) {
@@ -227,7 +240,7 @@ export function TestRunner({ testId }: { testId: string }) {
         return true;
       }
       if (t.state === "in_progress") {
-        if (!needsDesktopFullscreen() || Boolean(document.fullscreenElement)) {
+        if (!guard || !needsDesktopFullscreen() || Boolean(document.fullscreenElement)) {
           void begin();
         } else {
           setPhase("intro");
@@ -272,20 +285,85 @@ export function TestRunner({ testId }: { testId: string }) {
 
   async function enterFullscreenAndStart() {
     setGuardNotice("");
-    if (extraTabs > 0) {
-      setGuardNotice(`Close ${extraTabs} other open platform tab${extraTabs === 1 ? "" : "s"} before starting.`);
-      return;
-    }
-    if (needsDesktopFullscreen() && !document.fullscreenElement) {
-      try {
-        await document.documentElement.requestFullscreen();
-      } catch {
-        setGuardNotice("Fullscreen permission is required on desktop to start and take this test.");
+    if (guardEnabled) {
+      if (extraTabs > 0) {
+        setGuardNotice(`Close ${extraTabs} other open platform tab${extraTabs === 1 ? "" : "s"} before starting.`);
         return;
+      }
+      if (needsDesktopFullscreen() && !document.fullscreenElement) {
+        try {
+          await document.documentElement.requestFullscreen();
+        } catch {
+          setGuardNotice("Fullscreen permission is required on desktop to start and take this test.");
+          return;
+        }
       }
     }
     void begin(info?.state !== "in_progress");
   }
+
+  // React immediately when admin stops, opens, assigns, or updates the test live.
+  const syncLiveTestState = useCallback(() => {
+    if (phase === "submitting" || submitting.current) return;
+    api<{ items: TestInfo[] }>("GET", "/api/student/tests").then((res) => {
+      if (!res.ok) return;
+      const t = res.data.items.find((x) => x.id === testId);
+      if (!t || t.state === "closed") {
+        if (typeof document !== "undefined" && document.fullscreenElement) {
+          void document.exitFullscreen().catch(() => {});
+        }
+        const finishedId = attemptRef.current || t?.attemptId;
+        if (finishedId) {
+          clearPendingAnswers(finishedId);
+          router.replace(`/result/${finishedId}`);
+        } else {
+          setError("This test was stopped by the administrator.");
+          setPhase("blocked");
+        }
+        return;
+      }
+      if ((t.state === "submitted" || t.state === "expired") && t.attemptId) {
+        if (typeof document !== "undefined" && document.fullscreenElement) {
+          void document.exitFullscreen().catch(() => {});
+        }
+        clearPendingAnswers(t.attemptId);
+        router.replace(`/result/${t.attemptId}`);
+        return;
+      }
+      const nextGuard = t.tabSwitchGuard ?? true;
+      guardEnabledRef.current = nextGuard;
+      setGuardEnabled(nextGuard);
+      if (!nextGuard) setWarningModal(null);
+
+      if (phase === "blocked") {
+        setInfo(t);
+        if (t.state === "open") {
+          setError("");
+          setPhase("intro");
+        } else if (t.state === "in_progress") {
+          setError("");
+          if (!nextGuard || !needsDesktopFullscreen() || Boolean(document.fullscreenElement)) {
+            void begin();
+          } else {
+            setPhase("intro");
+          }
+        } else if (t.state === "upcoming") {
+          setError("This test has not opened yet.");
+        }
+        return;
+      }
+
+      if (phase === "intro") {
+        setInfo(t);
+        if (t.state === "upcoming") {
+          setError("This test has not opened yet.");
+          setPhase("blocked");
+        }
+      }
+    });
+  }, [begin, phase, router, testId]);
+
+  useStudentLiveUpdates(["tests"], syncLiveTestState);
 
   // ---- autosave ----
   const flush = useCallback(async (force = false, keepalive = false): Promise<boolean> => {
@@ -425,7 +503,7 @@ export function TestRunner({ testId }: { testId: string }) {
   // ---- integrity log & 3-warning enforcement (autosave & auto-submit on 4th violation) ----
   const reportViolation = useCallback(
     async (type: EventType, reason: string) => {
-      if (phase !== "running" || !attemptRef.current || submitting.current || violationSubmitted.current || warningOpenRef.current) return;
+      if (!guardEnabledRef.current || phase !== "running" || !attemptRef.current || submitting.current || violationSubmitted.current || warningOpenRef.current) return;
       const now = Date.now();
       if (now - lastViolationAt.current < VIOLATION_COOLDOWN_MS) return;
       lastViolationAt.current = now;
@@ -481,7 +559,7 @@ export function TestRunner({ testId }: { testId: string }) {
   }, [reportViolation]);
 
   useEffect(() => {
-    if (phase !== "running") return;
+    if (phase !== "running" || !guardEnabled) return;
     const onVis = () => {
       if (document.visibilityState === "hidden") {
         void reportViolation("TAB_HIDDEN", "You switched away from the exam tab.");
@@ -509,7 +587,7 @@ export function TestRunner({ testId }: { testId: string }) {
       window.removeEventListener("blur", onBlur);
       document.removeEventListener("fullscreenchange", onFullscreenChange);
     };
-  }, [phase, flushEvents, reportViolation]);
+  }, [phase, guardEnabled, flushEvents, reportViolation]);
 
   // Leaving the active test (closing tab, pressing Back, or navigating away) counts once as a tab-switch violation.
   useEffect(() => {
@@ -521,12 +599,14 @@ export function TestRunner({ testId }: { testId: string }) {
       exitViolationSent.current = true;
       void flush(true, true);
       void flushEvents(true);
-      try {
-        localStorage.setItem(`${EXIT_COUNTED_PREFIX}${attemptRef.current}`, String(Date.now()));
-      } catch {}
-      // Skip adding another strike if the student already triggered an un-dismissed warning/fullscreen exit just now.
-      if (!warningOpenRef.current && Date.now() - lastViolationAt.current >= VIOLATION_COOLDOWN_MS) {
-        void api("POST", `/api/student/attempts/${attemptRef.current}/events`, { type: "TAB_HIDDEN" }, { keepalive: true });
+      if (guardEnabledRef.current) {
+        try {
+          localStorage.setItem(`${EXIT_COUNTED_PREFIX}${attemptRef.current}`, String(Date.now()));
+        } catch {}
+        // Skip adding another strike if the student already triggered an un-dismissed warning/fullscreen exit just now.
+        if (!warningOpenRef.current && Date.now() - lastViolationAt.current >= VIOLATION_COOLDOWN_MS) {
+          void api("POST", `/api/student/attempts/${attemptRef.current}/events`, { type: "TAB_HIDDEN" }, { keepalive: true });
+        }
       }
       invalidateApiCache("/api/student/");
     };
@@ -583,14 +663,18 @@ export function TestRunner({ testId }: { testId: string }) {
           <h2 className="mt-6 text-sm font-semibold">Before you begin</h2>
           <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm text-slate-600">
             <li>You can attempt this test <strong>only once</strong>. The timer starts as soon as you press Start.</li>
-            <li>Close all other tabs of this site before starting. Opening extra tabs during the exam is not allowed.</li>
-            {desktopFullscreen && <li>On desktop, <strong>fullscreen mode is required</strong> to start and complete the test.</li>}
-            <li>Do not switch tabs or leave the exam window: you get <strong>{maxWarnings} warnings</strong>; on the <strong>{maxWarnings + 1}th violation</strong>, your answers will autosave and submit automatically.</li>
+            {guardEnabled && (
+              <>
+                <li>Close all other tabs of this site before starting. Opening extra tabs during the exam is not allowed.</li>
+                {desktopFullscreen && <li>On desktop, <strong>fullscreen mode is required</strong> to start and complete the test.</li>}
+                <li>Do not switch tabs or leave the exam window: you get <strong>{maxWarnings} warnings</strong>; on the <strong>{maxWarnings + 1}th violation</strong>, your answers will autosave and submit automatically.</li>
+              </>
+            )}
             <li>Your answers save automatically. The test also submits automatically when time runs out.</li>
             {info.endAt && <li>This test closes at {new Date(info.endAt).toLocaleString()}; your time is capped by that.</li>}
           </ul>
 
-          {extraTabs > 0 && (
+          {guardEnabled && extraTabs > 0 && (
             <div role="alert" className="mt-4 rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-sm text-amber-950">
               <p className="flex items-center gap-2 font-semibold">
                 <ShieldAlert className="h-4 w-4 shrink-0 text-amber-600" />
@@ -610,13 +694,13 @@ export function TestRunner({ testId }: { testId: string }) {
           )}
 
           <div className="mt-6 flex flex-wrap gap-3">
-            <Button variant="primary" className="flex-1" disabled={extraTabs > 0} onClick={() => void enterFullscreenAndStart()}>
-              {desktopFullscreen && <Maximize2 className="h-4 w-4" />}
+            <Button variant="primary" className="flex-1" disabled={guardEnabled && extraTabs > 0} onClick={() => void enterFullscreenAndStart()}>
+              {guardEnabled && desktopFullscreen && <Maximize2 className="h-4 w-4" />}
               {info.state === "in_progress"
-                ? desktopFullscreen
+                ? guardEnabled && desktopFullscreen
                   ? "Resume in fullscreen"
                   : "Continue test"
-                : desktopFullscreen
+                : guardEnabled && desktopFullscreen
                   ? "Enter fullscreen & start"
                   : "Start test"}
             </Button>
@@ -639,7 +723,7 @@ export function TestRunner({ testId }: { testId: string }) {
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4">
           <p className="min-w-0 flex-1 truncate text-sm font-semibold">{info?.title}</p>
           <div className="flex shrink-0 items-center gap-2 sm:gap-3">
-            {warnings > 0 && (
+            {guardEnabled && warnings > 0 && (
               <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2 py-1 font-mono text-xs font-semibold text-amber-900" title="Tab-switch warnings used">
                 <ShieldAlert className="h-3.5 w-3.5 text-amber-600" /> {warnings}/{maxWarnings}
               </span>
@@ -798,7 +882,7 @@ export function TestRunner({ testId }: { testId: string }) {
       </Modal>
 
       <Modal
-        open={Boolean(warningModal) && phase === "running"}
+        open={guardEnabled && Boolean(warningModal) && phase === "running"}
         onClose={() => {}}
         dismissible={false}
         label="Exam focus warning"

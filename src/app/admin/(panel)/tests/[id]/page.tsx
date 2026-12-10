@@ -12,6 +12,7 @@ import { useToast } from "@/components/Toast";
 import { ErrorText, Field, Segmented } from "@/components/ui";
 import { QuestionCard, QuestionForm, type Question } from "@/components/QuestionEditor";
 import { BulkAnswerKey } from "@/components/BulkAnswerKey";
+import { StopTestControl } from "@/components/StopTestControl";
 
 interface TestDetail {
   id: string;
@@ -24,6 +25,7 @@ interface TestDetail {
   endAt: string | null;
   holdResults: boolean;
   showAnswers: boolean;
+  tabSwitchGuard: boolean;
   _count: { questions: number; assignments: number; attempts: number };
 }
 
@@ -155,17 +157,20 @@ export default function TestDetailPage() {
                 <BarChart3 className="h-4 w-4" /> View results ({test._count.attempts})
               </LinkButton>
             )}
+            {test.status === "PUBLISHED" && (
+              <StopTestControl small testId={test.id} testTitle={test.title} onStopped={load} />
+            )}
             <Button small variant="ghost" onClick={removeTest} className="text-red-600 hover:bg-red-50 hover:text-red-700">
               <Trash2 className="h-3.5 w-3.5" /> Delete test
             </Button>
           </>
         }
       />
-
+           
       <div className="space-y-6">
         {draft && <PublishPanel testId={test.id} count={questions.length} missing={missing.length} onDone={load} onJump={() => jumpTo(missing[0]?.id)} />}
-        <SettingsPanel test={test} onSaved={load} />
-
+        <SettingsPanel key={`${test.id}:${test.status}`} test={test} onSaved={load} />
+        <AssignPanel testId={test.id} assigned={test._count.assignments} onDone={load} />
         <Panel
           index={2}
           icon={ListChecks}
@@ -203,7 +208,7 @@ export default function TestDetailPage() {
           )}
         </Panel>
 
-        <AssignPanel testId={test.id} assigned={test._count.assignments} onDone={load} />
+        
       </div>
     </>
   );
@@ -270,6 +275,7 @@ function SettingsPanel({ test, onSaved }: { test: TestDetail; onSaved: () => voi
     endAt: toLocalInput(test.endAt),
     holdResults: test.holdResults,
     showAnswers: test.showAnswers,
+    tabSwitchGuard: test.tabSwitchGuard ?? true,
   });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -295,6 +301,7 @@ function SettingsPanel({ test, onSaved }: { test: TestDetail; onSaved: () => voi
       endAt: fromLocalInput(f.endAt) ?? null,
       holdResults: f.holdResults,
       showAnswers: f.showAnswers,
+      tabSwitchGuard: f.tabSwitchGuard,
     });
     setBusy(false);
     if (res.ok) {
@@ -342,6 +349,14 @@ function SettingsPanel({ test, onSaved }: { test: TestDetail; onSaved: () => voi
         </div>
         <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4">
           <Toggle label="Hold results until I release them" description="Off means instant results." checked={f.holdResults} onChange={(v) => setF({ ...f, holdResults: v })} />
+        </div>
+        <div className="rounded-xl border border-slate-200 bg-slate-50/60 p-4 sm:col-span-2">
+          <Toggle
+            label="Tab-switch & fullscreen guard"
+            description="When on, students must stay in a single tab (and desktop fullscreen); 3 warnings then auto-submit. Turn off to allow taking the test freely."
+            checked={f.tabSwitchGuard}
+            onChange={(v) => setF({ ...f, tabSwitchGuard: v })}
+          />
         </div>
         <div className="sm:col-span-2">
           <Button type="submit" variant="primary" busy={busy}>

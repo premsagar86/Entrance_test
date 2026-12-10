@@ -6,6 +6,7 @@ import { HttpError, assertSameOrigin, requireAdmin } from "../lib/auth.js";
 import { parseJson, parseParam, readBodyText, route } from "../lib/http.js";
 import { audit } from "../lib/audit.js";
 import { deleteTestCascade, syncTestTotalMarks } from "../lib/admin-tests.js";
+import { finalizeAttempt } from "../lib/attempts.js";
 import { clearOptionCountsCache } from "../lib/question-cache.js";
 import { formatCsvResultStatus, loadTestResults } from "../lib/results.js";
 import { summarizeEvents } from "../lib/attempt-events.js";
@@ -30,6 +31,7 @@ const testCreateSchema = z
     endAt: z.iso.datetime().optional(),
     holdResults: z.boolean().optional(),
     showAnswers: z.boolean().optional(),
+    tabSwitchGuard: z.boolean().optional(),
   })
   .refine((v) => !v.startAt || !v.endAt || new Date(v.endAt) > new Date(v.startAt), "End must be after start");
 
@@ -41,6 +43,7 @@ const testPatchSchema = z.strictObject({
   endAt: z.iso.datetime().nullable().optional(),
   holdResults: z.boolean().optional(),
   showAnswers: z.boolean().optional(),
+  tabSwitchGuard: z.boolean().optional(),
   status: z.enum(["DRAFT", "PUBLISHED", "CLOSED"]).optional(),
 });
 
@@ -106,6 +109,7 @@ adminTestsRouter.post(
         endAt: b.endAt ? new Date(b.endAt) : null,
         holdResults: b.holdResults ?? false,
         showAnswers: b.showAnswers ?? false,
+        tabSwitchGuard: b.tabSwitchGuard ?? true,
       },
       select: { id: true },
     });
@@ -150,6 +154,7 @@ adminTestsRouter.patch(
           ...(b.negativeMarking !== undefined && { negativeMarking: b.negativeMarking }),
           ...(b.holdResults !== undefined && { holdResults: b.holdResults }),
           ...(b.showAnswers !== undefined && { showAnswers: b.showAnswers }),
+          ...(b.tabSwitchGuard !== undefined && { tabSwitchGuard: b.tabSwitchGuard }),
           ...(b.status !== undefined && { status: b.status }),
           ...(b.startAt !== undefined && { startAt: start }),
           ...(b.endAt !== undefined && { endAt: end }),
@@ -176,6 +181,7 @@ adminTestsRouter.delete(
     if (!deleted) return res.status(404).json({ error: "Not found" });
     await audit(`admin:${admin.userId}`, "test.delete", { id });
     emitStudentEvent("tests", { testId: id });
+    emitStudentEvent("results", { testId: id });
     return res.json({ ok: true });
   }),
 );
@@ -324,6 +330,35 @@ adminTestsRouter.post(
   }),
 );
 
+adminTestsRouter.post(
+  "/tests/:id/stop",
+  route(async (req, res) => {
+    assertSameOrigin(req);
+    const admin = await requireAdmin(req);
+    const id = parseParam(idSchema, req.params.id);
+    const t = await db.test.findUnique({ where: { id }, select: { status: true } });
+    if (!t) return res.status(404).json({ error: "Not found" });
+    if (t.status === "DRAFT") return res.status(409).json({ error: "Publish the test first" });
+
+    await db.test.update({ where: { id }, data: { status: "CLOSED" } });
+    const inProgress = await db.attempt.findMany({
+      where: { testId: id, status: "IN_PROGRESS" },
+      select: { id: true },
+    });
+    for (const a of inProgress) {
+      await finalizeAttempt(a.id, "SUBMITTED", {
+        terminationReason: "TEST_STOPPED",
+        auditAction: "attempt.admin_stop",
+      });
+    }
+
+    await audit(`admin:${admin.userId}`, "test.stop", { id, stoppedAttempts: inProgress.length });
+    emitStudentEvent("tests", { testId: id });
+    emitStudentEvent("results", { testId: id });
+    return res.json({ ok: true, stoppedAttempts: inProgress.length });
+  }),
+);
+
 adminTestsRouter.put(
   "/tests/:id/answer-key",
   route(async (req, res) => {
@@ -341,6 +376,8 @@ adminTestsRouter.put(
       await db.$transaction(plan.assign.map((a) => db.question.update({ where: { id: test.questions[a.n - 1].id }, data: { correctOption: a.option } })));
     }
     await audit(`admin:${admin.userId}`, "test.answer_key", { testId, applied: plan.assign.length });
+    emitStudentEvent("tests", { testId });
+    emitStudentEvent("results", { testId });
     return res.json({
       applied: plan.assign.length,
       invalidOption: plan.invalidOption.map((x) => x.n),
@@ -410,6 +447,8 @@ adminTestsRouter.post(
     });
     clearOptionCountsCache();
     await audit(`admin:${admin.userId}`, "question.create", { id: q.id });
+    emitStudentEvent("tests", { testId: b.testId });
+    emitStudentEvent("results", { testId: b.testId });
     return res.status(201).json({ id: q.id });
   }),
 );
@@ -434,6 +473,8 @@ adminTestsRouter.patch(
     });
     clearOptionCountsCache();
     await audit(`admin:${admin.userId}`, "question.update", { id });
+    emitStudentEvent("tests", { testId: q.testId });
+    emitStudentEvent("results", { testId: q.testId });
     return res.json({ ok: true });
   }),
 );
@@ -453,6 +494,8 @@ adminTestsRouter.delete(
     });
     clearOptionCountsCache();
     await audit(`admin:${admin.userId}`, "question.delete", { id });
+    emitStudentEvent("tests", { testId: q.testId });
+    emitStudentEvent("results", { testId: q.testId });
     return res.json({ ok: true });
   }),
 );

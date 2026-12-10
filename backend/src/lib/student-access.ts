@@ -31,7 +31,7 @@ export async function loadOwnedAttempt(attemptId: string, studentId: string) {
 export async function loadAttemptLite(attemptId: string, studentId: string) {
   const attempt = await db.attempt.findUnique({
     where: { id: attemptId },
-    select: { id: true, studentId: true, status: true, expiresAt: true, testId: true, violationCount: true },
+    select: { id: true, studentId: true, status: true, expiresAt: true, testId: true, violationCount: true, test: { select: { tabSwitchGuard: true, status: true } } },
   });
   if (!attempt || attempt.studentId !== studentId) throw new HttpError(404, "Not found");
   return attempt;

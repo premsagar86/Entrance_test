@@ -97,6 +97,7 @@ studentRouter.get(
             endAt: true,
             holdResults: true,
             resultsReleasedAt: true,
+            tabSwitchGuard: true,
             _count: { select: { questions: true } },
           },
         },
@@ -135,6 +136,7 @@ studentRouter.get(
         expiresAt: state === "in_progress" ? a?.expiresAt : null,
         violationCount: state === "in_progress" ? a?.violationCount ?? 0 : 0,
         maxWarnings: MAX_TAB_WARNINGS,
+        tabSwitchGuard: test.tabSwitchGuard,
         resultVisible: visible,
         score: visible ? a?.score ?? null : null,
       };
@@ -204,7 +206,7 @@ studentRouter.post(
     }
 
     let violationCount = attempt.violationCount;
-    if (!isNewAttempt && !resumeCounted) {
+    if (!isNewAttempt && !resumeCounted && test.tabSwitchGuard) {
       const recorded = await recordAttemptEvents(attempt.id, studentId, ["TAB_HIDDEN"], violationCount);
       violationCount = recorded.violationCount;
       if (recorded.autoSubmitted) {
@@ -228,6 +230,7 @@ studentRouter.post(
       resumed: !isNewAttempt,
       violationCount,
       maxWarnings: MAX_TAB_WARNINGS,
+      tabSwitchGuard: test.tabSwitchGuard,
       questions,
       answers: Object.fromEntries(saved.map((a) => [a.questionId, a.selectedOption])),
     });
@@ -296,6 +299,15 @@ studentRouter.post(
         violationCount: attempt.violationCount,
         maxWarnings: MAX_TAB_WARNINGS,
         autoSubmitted: attempt.status !== "IN_PROGRESS",
+      });
+    }
+    if (!attempt.test.tabSwitchGuard) {
+      return res.json({
+        ok: true,
+        ignored: true,
+        violationCount: attempt.violationCount,
+        maxWarnings: MAX_TAB_WARNINGS,
+        autoSubmitted: false,
       });
     }
 

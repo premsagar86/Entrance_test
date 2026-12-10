@@ -1,3 +1,5 @@
+import { notifyLiveUpdate } from "@/lib/live-channel";
+
 export interface ApiResult<T = unknown> {
   ok: boolean;
   status: number;
@@ -75,11 +77,14 @@ function invalidateAfterMutation(url: string) {
   if (url.startsWith("/api/admin/questions") || url.startsWith("/api/admin/tests")) {
     invalidateApiCache("/api/admin/tests");
     invalidateApiCache("/api/admin/documents");
+    notifyLiveUpdate("tests");
+    notifyLiveUpdate("results");
     return;
   }
   if (url.startsWith("/api/admin/students")) {
     invalidateApiCache("/api/admin/students");
     invalidateApiCache("/api/admin/batches");
+    notifyLiveUpdate("profile");
     return;
   }
   if (url.startsWith("/api/admin/documents")) {
@@ -90,6 +95,8 @@ function invalidateAfterMutation(url: string) {
   if (url.startsWith("/api/admin/attempts")) {
     invalidateApiCache("/api/admin/tests");
     invalidateApiCache("/api/admin/attempts");
+    notifyLiveUpdate("tests");
+    notifyLiveUpdate("results");
     return;
   }
   if (url.startsWith("/api/student/")) {

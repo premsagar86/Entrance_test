@@ -269,6 +269,7 @@ adminCoreRouter.patch(
       throw e;
     }
     await audit(`admin:${admin.userId}`, "student.update", { id });
+    emitStudentEvent("profile", { studentId: id });
     const { dobHash, ...student } = updated;
     return res.json({ ok: true, student: { ...student, hasDob: dobHash !== MISSING_DOB_HASH } });
   }),
@@ -290,6 +291,7 @@ adminCoreRouter.delete(
     });
     if (!deleted) return res.status(404).json({ error: "Not found" });
     await audit(`admin:${admin.userId}`, "student.delete", { id });
+    emitStudentEvent("profile", { studentId: id });
     return res.json({ ok: true });
   }),
 );
@@ -346,6 +348,7 @@ adminCoreRouter.delete(
       previousScore: attempt.score,
     });
     emitStudentEvent("tests", { testId: attempt.testId, studentId: attempt.studentId });
+    emitStudentEvent("results", { testId: attempt.testId, studentId: attempt.studentId });
     return res.json({ ok: true });
   }),
 );
@@ -367,6 +370,7 @@ adminCoreRouter.post(
       previousScore: attempt.score,
     });
     emitStudentEvent("tests", { testId: attempt.testId, studentId: attempt.studentId });
+    emitStudentEvent("results", { testId: attempt.testId, studentId: attempt.studentId });
     return res.json({ ok: true });
   }),
 );

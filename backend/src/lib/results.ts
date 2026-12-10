@@ -42,7 +42,7 @@ export interface QuestionStat {
 }
 
 export interface TestResults {
-  test: { id: string; title: string; status: string; totalMarks: number; questionCount: number; holdResults: boolean; showAnswers: boolean; resultsReleasedAt: string | null };
+  test: { id: string; title: string; status: string; totalMarks: number; questionCount: number; holdResults: boolean; showAnswers: boolean; tabSwitchGuard: boolean; resultsReleasedAt: string | null };
   rows: ResultRow[];
   notStarted: PersonRow[];
   inProgress: PersonRow[];
@@ -56,6 +56,7 @@ const round1 = (n: number) => Math.round(n * 10) / 10;
 /** Formats attempt completion status for results CSV export. */
 export function formatCsvResultStatus(r: Pick<ResultRow, "status" | "terminationReason">): string {
   if (r.terminationReason === "MAX_TAB_VIOLATIONS") return "Auto-submitted (tab switches)";
+  if (r.terminationReason === "TEST_STOPPED") return "Stopped by admin";
   if (r.status === "EXPIRED" || r.terminationReason === "EXPIRED") return "Auto-submitted (timeout)";
   return "Submitted";
 }
@@ -157,7 +158,7 @@ export async function loadTestResults(testId: string): Promise<TestResults | nul
   });
 
   return {
-    test: { id: test.id, title: test.title, status: test.status, totalMarks, questionCount: qCount, holdResults: test.holdResults, showAnswers: test.showAnswers, resultsReleasedAt: test.resultsReleasedAt ? test.resultsReleasedAt.toISOString() : null },
+    test: { id: test.id, title: test.title, status: test.status, totalMarks, questionCount: qCount, holdResults: test.holdResults, showAnswers: test.showAnswers, tabSwitchGuard: test.tabSwitchGuard, resultsReleasedAt: test.resultsReleasedAt ? test.resultsReleasedAt.toISOString() : null },
     rows,
     notStarted,
     inProgress,

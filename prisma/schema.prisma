@@ -144,6 +144,7 @@ model Test {
   status            TestStatus       @default(DRAFT)
   holdResults       Boolean          @default(false) @map("hold_results")
   showAnswers       Boolean          @default(false) @map("show_answers")
+  tabSwitchGuard    Boolean          @default(true) @map("tab_switch_guard")
   resultsReleasedAt DateTime?        @map("results_released_at")
   createdAt         DateTime         @default(now()) @map("created_at")
   questions         Question[]
