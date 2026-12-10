@@ -12,6 +12,7 @@ import { getOptionCounts, getStartQuestions } from "../lib/question-cache.js";
 import { loadAttemptLite, loadOwnedAttempt, type TestState } from "../lib/student-access.js";
 import { MAX_EVENTS_PER_ATTEMPT, MAX_TAB_WARNINGS, eventBatchSchema, isViolationEvent, type EventType } from "../lib/attempt-events.js";
 import { scoreAttempt } from "../lib/scoring.js";
+import { subscribeStudentStream } from "../lib/live-events.js";
 
 export const studentRouter = Router();
 
@@ -68,6 +69,14 @@ async function recordAttemptEvents(
 
   return { violationCount, autoSubmitted };
 }
+
+studentRouter.get(
+  "/stream",
+  route(async (req, res) => {
+    const { userId: studentId } = await requireStudent(req);
+    subscribeStudentStream(studentId, req, res);
+  }),
+);
 
 studentRouter.get(
   "/tests",

@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CheckCircle2, ChevronDown, Clock, Eye, MinusCircle, PartyPopper, XCircle } from "lucide-react";
 import { motion } from "motion/react";
 import { api, errorMessage, peekApi } from "@/lib/client-api";
 import { countReviewOutcomes, filterReviewItems, formatOptionLabel, type ReviewFilter } from "@/lib/answer-review";
+import { useStudentLiveUpdates } from "@/lib/live-updates";
 import { Badge, Panel, Skeleton, formatDate } from "@/components/admin";
 import { CountUp, SPRING_SOFT, SPRING_UI, SpringIn } from "@/components/motion";
 import { ErrorText } from "@/components/ui";
@@ -48,12 +49,28 @@ export function ResultView({ attemptId }: { attemptId: string }) {
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [expandAll, setExpandAll] = useState(false);
 
-  useEffect(() => {
+  const refresh = useCallback(() => {
     api<Result>("GET", `/api/student/attempts/${attemptId}/result`).then((res) => {
       if (!res.ok) return setError(res.status === 404 ? "We could not find this result." : res.status === 409 ? "This test is still in progress." : errorMessage(res));
+      setError("");
       setData(res.data);
     });
   }, [attemptId]);
+
+  useEffect(() => {
+    let active = true;
+    api<Result>("GET", `/api/student/attempts/${attemptId}/result`).then((res) => {
+      if (!active) return;
+      if (!res.ok) return setError(res.status === 404 ? "We could not find this result." : res.status === 409 ? "This test is still in progress." : errorMessage(res));
+      setError("");
+      setData(res.data);
+    });
+    return () => {
+      active = false;
+    };
+  }, [attemptId]);
+
+  useStudentLiveUpdates(["results"], refresh);
 
   // Draw the ring on the next frame so the stroke animates from empty.
   useEffect(() => {

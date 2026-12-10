@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { motion } from "motion/react";
 import { api, errorMessage, peekApi, prefetchApi } from "@/lib/client-api";
+import { useStudentLiveUpdates } from "@/lib/live-updates";
 import { Badge, Empty, Panel, SkeletonRows, formatDate } from "@/components/admin";
 import { SPRING_SOFT } from "@/components/motion";
 import { ErrorText } from "@/components/ui";
@@ -27,12 +28,28 @@ export function ResultsHistory() {
   const [rows, setRows] = useState<Row[] | null>(() => peekApi<{ items: Row[] }>("/api/student/results")?.data.items ?? null);
   const [error, setError] = useState("");
 
-  useEffect(() => {
+  const refresh = useCallback(() => {
     api<{ items: Row[] }>("GET", "/api/student/results").then((res) => {
       if (!res.ok) return setError(errorMessage(res));
+      setError("");
       setRows(res.data.items);
     });
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    api<{ items: Row[] }>("GET", "/api/student/results").then((res) => {
+      if (!active) return;
+      if (!res.ok) return setError(errorMessage(res));
+      setError("");
+      setRows(res.data.items);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useStudentLiveUpdates(["results", "tests"], refresh);
 
   if (error) return <ErrorText message={error} />;
   if (!rows) return <Panel><SkeletonRows rows={4} /></Panel>;

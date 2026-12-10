@@ -8,6 +8,7 @@ import { audit } from "../lib/audit.js";
 import { MISSING_DOB_HASH, hashDob, normalizeDob, parseImportDob } from "../lib/crypto.js";
 import { MAX_IMPORT_BYTES, parseStudentImportCsv } from "../lib/student-import.js";
 import { PASS_PERCENT } from "../lib/results.js";
+import { emitStudentEvent } from "../lib/live-events.js";
 
 export const adminCoreRouter = Router();
 
@@ -344,6 +345,7 @@ adminCoreRouter.delete(
       previousStatus: attempt.status,
       previousScore: attempt.score,
     });
+    emitStudentEvent("tests", { testId: attempt.testId, studentId: attempt.studentId });
     return res.json({ ok: true });
   }),
 );
@@ -364,6 +366,7 @@ adminCoreRouter.post(
       previousStatus: attempt.status,
       previousScore: attempt.score,
     });
+    emitStudentEvent("tests", { testId: attempt.testId, studentId: attempt.studentId });
     return res.json({ ok: true });
   }),
 );

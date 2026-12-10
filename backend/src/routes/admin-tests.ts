@@ -14,6 +14,7 @@ import { planAnswerKey } from "../lib/answer-key.js";
 import { hit } from "../lib/rate-limit.js";
 import { MAX_UPLOAD_BYTES, UploadError, validateUpload } from "../lib/upload/validate.js";
 import { extractText } from "../lib/parsers/extract.js";
+import { emitStudentEvent } from "../lib/live-events.js";
 
 export const adminTestsRouter = Router();
 
@@ -157,6 +158,10 @@ adminTestsRouter.patch(
       if (b.status === "PUBLISHED") await syncTestTotalMarks(tx, id);
     });
     await audit(`admin:${admin.userId}`, "test.update", { id });
+    emitStudentEvent("tests", { testId: id });
+    if (b.holdResults !== undefined || b.showAnswers !== undefined || b.status !== undefined) {
+      emitStudentEvent("results", { testId: id });
+    }
     return res.json({ ok: true });
   }),
 );
@@ -170,6 +175,7 @@ adminTestsRouter.delete(
     const deleted = await deleteTestCascade(id);
     if (!deleted) return res.status(404).json({ error: "Not found" });
     await audit(`admin:${admin.userId}`, "test.delete", { id });
+    emitStudentEvent("tests", { testId: id });
     return res.json({ ok: true });
   }),
 );
@@ -264,6 +270,7 @@ adminTestsRouter.post(
       skipDuplicates: true,
     });
     await audit(`admin:${admin.userId}`, "test.assign", { testId, added: r.count });
+    emitStudentEvent("tests", { testId });
     return res.json({ assigned: r.count, matched: students.length });
   }),
 );
@@ -292,6 +299,7 @@ adminTestsRouter.post(
     const totalMarks = test.questions.reduce((s, q) => s + q.marks, 0);
     await db.test.update({ where: { id }, data: { status: "PUBLISHED", totalMarks } });
     await audit(`admin:${admin.userId}`, "test.publish", { id, totalMarks });
+    emitStudentEvent("tests", { testId: id });
     return res.json({ ok: true, totalMarks });
   }),
 );
@@ -310,6 +318,8 @@ adminTestsRouter.post(
     if (t.status === "DRAFT") return res.status(409).json({ error: "Publish the test first" });
     await db.test.update({ where: { id }, data: { resultsReleasedAt: new Date(), showAnswers } });
     await audit(`admin:${admin.userId}`, "test.release", { id, showAnswers });
+    emitStudentEvent("results", { testId: id });
+    emitStudentEvent("tests", { testId: id });
     return res.json({ ok: true, showAnswers });
   }),
 );

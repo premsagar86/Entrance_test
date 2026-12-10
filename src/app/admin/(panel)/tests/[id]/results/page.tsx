@@ -6,6 +6,7 @@ import Link from "next/link";
 import { ArrowUpDown, BarChart3, ChevronRight, Download, Eye, EyeOff, Medal, RefreshCw, RotateCcw, Search, Send, Trophy } from "lucide-react";
 import { motion } from "motion/react";
 import { api, errorMessage, peekApi, prefetchApi } from "@/lib/client-api";
+import { notifyLiveUpdate } from "@/lib/live-updates";
 import { Avatar, Badge, Button, Empty, LinkButton, PageHeader, Panel, Select, Skeleton, SkeletonCards, SkeletonRows, Spinner, formatDate } from "@/components/admin";
 import { CountUp, Expand, SPRING_SOFT, SpringIn } from "@/components/motion";
 import { usePendingActions, useToast } from "@/components/Toast";
@@ -146,6 +147,8 @@ export default function ResultsPage() {
     const res = await api("POST", `/api/admin/tests/${id}/release`, { showAnswers: includeAnswers });
     setReleasing(false);
     if (res.ok) {
+      notifyLiveUpdate("results", id);
+      notifyLiveUpdate("tests", id);
       toast(
         includeAnswers
           ? "Results released. Students can now see their scores and mistakes."
@@ -164,6 +167,7 @@ export default function ResultsPage() {
     const res = await api("PATCH", `/api/admin/tests/${id}`, { showAnswers: next });
     setTogglingAnswers(false);
     if (res.ok) {
+      notifyLiveUpdate("results", id);
       toast(next ? "Answer & mistake review is now visible to students." : "Answer review hidden from students (scores still visible).");
       load();
     } else {

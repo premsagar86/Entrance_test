@@ -7,6 +7,7 @@ import { ArrowRight, CalendarClock, CheckCircle2, Clock, ListChecks, Loader2, Lo
 import { motion } from "motion/react";
 import { api, errorMessage, peekApi, prefetchApi } from "@/lib/client-api";
 import { countdownTone, effectiveTestMs, formatCountdown, useServerNow } from "@/lib/countdown";
+import { useStudentLiveUpdates } from "@/lib/live-updates";
 import { Badge, Empty, Panel, SkeletonCards, SkeletonRows, formatDate } from "@/components/admin";
 import { CountUp, SPRING_SOFT, SpringIn } from "@/components/motion";
 import { ErrorText } from "@/components/ui";
@@ -242,6 +243,8 @@ export function StudentDashboard({ profile }: { profile: { name: string; rollNo?
   useEffect(() => {
     loadTests();
   }, [loadTests]);
+
+  useStudentLiveUpdates(["tests", "results"], loadTests);
 
   // If the student just backed out of an active test, re-sync once so the keepalive exit violation settles.
   useEffect(() => {

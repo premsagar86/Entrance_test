@@ -5,6 +5,7 @@ import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { BarChart3, CheckCircle2, ListChecks, Plus, Send, Settings2, Trash2, UserPlus, X } from "lucide-react";
 import { api, errorMessage, peekApi, prefetchApi } from "@/lib/client-api";
+import { notifyLiveUpdate } from "@/lib/live-updates";
 import { Badge, Button, Empty, FieldError, LinkButton, PageHeader, Panel, Select, Skeleton, SkeletonRows, Toggle, fromLocalInput, toLocalInput } from "@/components/admin";
 import { Expand, SpringIn } from "@/components/motion";
 import { useToast } from "@/components/Toast";
@@ -224,6 +225,7 @@ function PublishPanel({ testId, count, missing, onDone, onJump }: { testId: stri
       return setError(errorMessage(res) + orders);
     }
     toast("Test published. Assigned students can now see it.");
+    notifyLiveUpdate("tests", testId);
     onDone();
   }
 
@@ -297,6 +299,8 @@ function SettingsPanel({ test, onSaved }: { test: TestDetail; onSaved: () => voi
     setBusy(false);
     if (res.ok) {
       toast("Settings saved.");
+      notifyLiveUpdate("tests", test.id);
+      notifyLiveUpdate("results", test.id);
       onSaved();
     } else {
       toast(errorMessage(res), "error");
@@ -375,6 +379,7 @@ function AssignPanel({ testId, assigned, onDone }: { testId: string; assigned: n
     const res = await api<{ assigned: number; matched: number }>("POST", `/api/admin/tests/${testId}/assign`, mode === "all" ? { all: true } : { batches: picked });
     setBusy(false);
     if (!res.ok) return toast(errorMessage(res), "error");
+    notifyLiveUpdate("tests", testId);
     toast(res.data.matched === 0 ? "No students matched." : `${res.data.assigned} newly assigned (${res.data.matched} matched).`, res.data.matched === 0 ? "error" : "success");
     onDone();
   }
