@@ -195,7 +195,7 @@ function TestRow({ t, i, nowMs, continuing, onContinue }: { t: Item; i: number; 
           )}
         </div>
       </div>
-      <div className="sm:w-auto"><Action t={t} nowMs={nowMs} continuing={continuing} onContinue={onContinue} /></div>
+      <div className="w-full sm:w-auto"><Action t={t} nowMs={nowMs} continuing={continuing} onContinue={onContinue} /></div>
     </motion.article>
   );
 }
@@ -401,21 +401,21 @@ export function StudentDashboard({ profile }: { profile: { name: string; rollNo?
                 </p>
               </div>
               {focus.state === "in_progress" ? (
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
                   <TestTimerPill t={focus} nowMs={nowMs} />
                   <button
                     type="button"
                     disabled={continuingId === focus.id}
                     onClick={() => void handleContinue(focus)}
-                    className="inline-flex h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-cyan-500 px-6 text-sm font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-cyan-600 disabled:opacity-60"
+                    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-cyan-500 px-6 text-sm font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-cyan-600 disabled:opacity-60 sm:w-auto"
                   >
                     {continuingId === focus.id ? <><Loader2 className="h-4 w-4 animate-spin" /> Opening...</> : <>Continue test <ArrowRight className="h-4 w-4" /></>}
                   </button>
                 </div>
               ) : (
-                <div className="flex flex-wrap items-center gap-3">
+                <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
                   <TestTimerPill t={focus} nowMs={nowMs} />
-                  <Link href={`/test/${focus.id}`} className="inline-flex h-11 items-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-cyan-500 px-6 text-sm font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-cyan-600">
+                  <Link href={`/test/${focus.id}`} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-cyan-500 px-6 text-sm font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-cyan-600 sm:w-auto">
                     Start test <ArrowRight className="h-4 w-4" />
                   </Link>
                 </div>

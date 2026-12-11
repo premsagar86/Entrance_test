@@ -718,11 +718,11 @@ export function TestRunner({ testId }: { testId: string }) {
   const unanswered = questions.length - answered;
 
   return (
-    <div className="min-h-dvh overflow-x-hidden bg-app">
+    <div className="min-h-dvh overflow-x-clip bg-app">
       <header className="sticky top-0 z-20 border-b border-slate-200 bg-surface/95 backdrop-blur">
         <div className="mx-auto flex h-14 max-w-6xl items-center justify-between gap-2 px-3 sm:gap-3 sm:px-4">
           <p className="min-w-0 flex-1 truncate text-sm font-semibold">{info?.title}</p>
-          <div className="flex shrink-0 items-center gap-2 sm:gap-3">
+          <div className="flex shrink-0 items-center gap-1.5 sm:gap-3">
             {guardEnabled && warnings > 0 && (
               <span className="inline-flex items-center gap-1 rounded-lg bg-amber-100 px-2 py-1 font-mono text-xs font-semibold text-amber-900" title="Tab-switch warnings used">
                 <ShieldAlert className="h-3.5 w-3.5 text-amber-600" /> {warnings}/{maxWarnings}
@@ -732,9 +732,9 @@ export function TestRunner({ testId }: { testId: string }) {
             <div
               role="timer"
               aria-live="off"
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 font-mono text-sm font-semibold transition-colors ${low ? "timer-low bg-red-100 text-red-700" : warn ? "bg-amber-100 text-amber-800" : "bg-slate-100"}`}
+              className={`flex items-center gap-1 rounded-lg px-2 py-1 font-mono text-xs font-semibold transition-colors sm:gap-1.5 sm:px-3 sm:py-1.5 sm:text-sm ${low ? "timer-low bg-red-100 text-red-700" : warn ? "bg-amber-100 text-amber-800" : "bg-slate-100"}`}
             >
-              <Clock className="h-4 w-4" /> {fmt(remaining)}
+              <Clock className="h-3.5 w-3.5 sm:h-4 sm:w-4" /> {fmt(remaining)}
             </div>
           </div>
         </div>
@@ -757,20 +757,20 @@ export function TestRunner({ testId }: { testId: string }) {
         )}
       </AnimatePresence>
 
-      <div className="mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-[1fr_300px]">
-        <main>
+      <div className="mx-auto grid max-w-6xl gap-5 px-3 py-4 sm:gap-6 sm:px-4 sm:py-6 lg:grid-cols-[1fr_300px]">
+        <main className="min-w-0">
           <motion.div
             key={q.id}
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={SPRING_SOFT}
-            className="rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_6px_30px_-12px_rgba(37,99,235,0.25)] sm:p-7"
+            className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_6px_30px_-12px_rgba(37,99,235,0.25)] sm:p-7"
           >
             <div className="flex items-center justify-between text-sm text-slate-500">
               <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-brand-600">Question {current + 1} of {questions.length}</span>
               <span>{q.marks} mark{q.marks > 1 ? "s" : ""}</span>
             </div>
-            <p className="mt-3 whitespace-pre-wrap text-lg font-medium leading-relaxed">{q.text}</p>
+            <p className="mt-3 whitespace-pre-wrap break-words text-base font-medium leading-relaxed sm:text-lg">{q.text}</p>
             <div role="radiogroup" aria-label="Options" className="mt-5 space-y-2.5">
               {q.options.map((o, i) => {
                 const on = answers[q.id] === i;
@@ -781,10 +781,10 @@ export function TestRunner({ testId }: { testId: string }) {
                     role="radio"
                     aria-checked={on}
                     onClick={() => choose(q.id, i)}
-                    className={`press flex w-full items-start gap-3 rounded-xl border px-4 py-3 text-left text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${on ? "border-brand-600 bg-gradient-to-r from-brand-50 to-cyan-50/60 shadow-[0_6px_20px_-10px_rgba(37,99,235,0.6)]" : "border-slate-300 hover:-translate-y-px hover:border-brand-300 hover:bg-slate-50"}`}
+                    className={`press flex w-full items-start gap-3 rounded-xl border px-3.5 py-2.5 text-left text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 sm:px-4 sm:py-3 ${on ? "border-brand-600 bg-gradient-to-r from-brand-50 to-cyan-50/60 shadow-[0_6px_20px_-10px_rgba(37,99,235,0.6)]" : "border-slate-300 hover:-translate-y-px hover:border-brand-300 hover:bg-slate-50"}`}
                   >
                     <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors ${on ? "bg-gradient-to-br from-brand-600 to-cyan-500 text-white" : "bg-slate-100 text-slate-600"}`}>{on ? <Check className="h-3.5 w-3.5" /> : LETTERS[i]}</span>
-                    <span className="pt-0.5">{o}</span>
+                    <span className="min-w-0 break-words pt-0.5">{o}</span>
                   </button>
                 );
               })}
@@ -797,7 +797,7 @@ export function TestRunner({ testId }: { testId: string }) {
             </div>
           </motion.div>
 
-          <div className="mt-4 flex items-center justify-between">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
             <Button disabled={current === 0} onClick={() => setCurrent((c) => c - 1)}><ChevronLeft className="h-4 w-4" /> Previous</Button>
             {current < questions.length - 1 ? (
               <Button variant="primary" onClick={() => setCurrent((c) => c + 1)}>Next <ChevronRight className="h-4 w-4" /></Button>
@@ -875,9 +875,9 @@ export function TestRunner({ testId }: { testId: string }) {
         </ul>
         <p className="mt-3 text-sm text-slate-500">You cannot change your answers after submitting.</p>
         <div className="mt-3"><ErrorText message={submitError} /></div>
-        <div className="mt-5 flex gap-3">
-          <Button variant="primary" className="flex-1" busy={phase === "submitting"} onClick={() => void submit()}>Yes, submit</Button>
-          <Button data-autofocus disabled={phase === "submitting"} className={phase === "submitting" ? "hidden" : ""} onClick={() => { setConfirming(false); setSubmitError(""); }}>Go back</Button>
+        <div className="mt-5 flex flex-col-reverse gap-2.5 sm:flex-row sm:gap-3">
+          <Button variant="primary" className="w-full sm:flex-1" busy={phase === "submitting"} onClick={() => void submit()}>Yes, submit</Button>
+          <Button data-autofocus disabled={phase === "submitting"} className={`w-full sm:w-auto ${phase === "submitting" ? "hidden" : ""}`} onClick={() => { setConfirming(false); setSubmitError(""); }}>Go back</Button>
         </div>
       </Modal>
 

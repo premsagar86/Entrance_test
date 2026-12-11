@@ -218,7 +218,7 @@ export function Faq() {
       <div className="mx-auto max-w-3xl px-4 sm:px-6">
         <Reveal><Heading kicker="FAQ" title="Questions, answered" /></Reveal>
         <Reveal delay={80}>
-          <div className="mt-10 divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white px-6">
+          <div className="mt-10 divide-y divide-slate-200 rounded-2xl border border-slate-200 bg-white px-4 sm:px-6">
             {FAQ.map(([q, a]) => (
               <details key={q} className="group py-4">
                 <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium text-slate-900 [&::-webkit-details-marker]:hidden">
@@ -246,11 +246,11 @@ export function FinalCta({ viewer }: { viewer: Viewer }) {
           <div className="relative mt-8 flex flex-wrap justify-center gap-3">
             {viewer === null ? (
               <>
-                <Link href="/login" className="inline-flex h-12 items-center gap-2 rounded-xl bg-white px-6 text-sm font-semibold text-brand-700 transition hover:-translate-y-0.5 hover:bg-brand-50">Student sign in <ArrowRight className="h-4 w-4" /></Link>
-                <Link href="/admin/login" className="inline-flex h-12 items-center rounded-xl border border-white/40 px-6 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-white/10">Admin sign in</Link>
+                <Link href="/login" className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-white px-6 text-sm font-semibold text-brand-700 transition hover:-translate-y-0.5 hover:bg-brand-50 sm:w-auto">Student sign in <ArrowRight className="h-4 w-4" /></Link>
+                <Link href="/admin/login" className="inline-flex h-12 w-full items-center justify-center rounded-xl border border-white/40 px-6 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-white/10 sm:w-auto">Admin sign in</Link>
               </>
             ) : (
-              <Link href={viewer === "ADMIN" ? "/admin" : "/dashboard"} className="inline-flex h-12 items-center gap-2 rounded-xl bg-white px-6 text-sm font-semibold text-brand-700 transition hover:-translate-y-0.5">Open my portal <ArrowRight className="h-4 w-4" /></Link>
+              <Link href={viewer === "ADMIN" ? "/admin" : "/dashboard"} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-white px-6 text-sm font-semibold text-brand-700 transition hover:-translate-y-0.5 sm:w-auto">Open my portal <ArrowRight className="h-4 w-4" /></Link>
             )}
           </div>
         </div>
@@ -267,7 +267,7 @@ export function Footer() {
           <Logo />
           <p className="mt-3 max-w-xs text-sm text-slate-500">Online aptitude tests with server-enforced timing, autosave and instant results.</p>
         </div>
-        <div className="flex gap-16 text-sm">
+        <div className="flex flex-wrap gap-10 text-sm sm:gap-16">
           <div>
             <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-400">Quick links</p>
             <ul className="mt-3 space-y-2 text-slate-600">

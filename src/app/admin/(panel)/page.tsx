@@ -165,7 +165,7 @@ export default async function AdminHome() {
       {/* Trend + pass rate */}
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
         <Panel index={4} title="Attempts, last 14 days" description={`${attemptsInWindow} tests started`} className="lg:col-span-2">
-          <svg viewBox={`0 0 ${cw} ${ch}`} className="h-64 w-full" preserveAspectRatio="none" role="img" aria-label={`Attempts started per day: ${days.map((d, i) => `${d.label} ${attemptsPerDay[i]}`).join(", ")}`}>
+          <svg viewBox={`0 0 ${cw} ${ch}`} className="h-48 w-full sm:h-64" preserveAspectRatio="none" role="img" aria-label={`Attempts started per day: ${days.map((d, i) => `${d.label} ${attemptsPerDay[i]}`).join(", ")}`}>
             {[0.25, 0.5, 0.75].map((f) => (
               <line key={f} x1={px} x2={cw - px} y1={py + (ch - py * 2) * f} y2={py + (ch - py * 2) * f} stroke="#e2e8f0" strokeWidth="1" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
             ))}
@@ -186,7 +186,7 @@ export default async function AdminHome() {
 
         <Panel index={5} title="Pass rate" description={`Submissions scoring ${PASS_PERCENT}% or more`}>
           <div className="flex flex-col items-center gap-4 py-2">
-            <svg viewBox="0 0 120 120" className="h-48 w-48" role="img" aria-label={`Pass rate ${passRate}%`}>
+            <svg viewBox="0 0 120 120" className="h-40 w-40 sm:h-48 sm:w-48" role="img" aria-label={`Pass rate ${passRate}%`}>
               <circle cx="60" cy="60" r="50" fill="none" strokeWidth="12" className="stroke-slate-100" />
               <circle cx="60" cy="60" r="50" fill="none" strokeWidth="12" strokeLinecap="round" className="stroke-brand-600" pathLength={100} strokeDasharray={`${passRate} 100`} transform="rotate(-90 60 60)" />
               <text x="60" y="68" textAnchor="middle" className="fill-slate-900 font-mono text-[26px] font-bold">{passRate}%</text>
@@ -206,15 +206,15 @@ export default async function AdminHome() {
             <p className="py-16 text-center text-sm text-slate-500">No submissions yet.</p>
           ) : (
             <>
-              <div className="flex h-64 items-end gap-2" role="img" aria-label={`Score distribution: ${buckets.map((n, i) => `${i * 10}-${i * 10 + 10}%: ${n}`).join(", ")}`}>
+              <div className="flex h-48 items-end gap-1 sm:h-64 sm:gap-2" role="img" aria-label={`Score distribution: ${buckets.map((n, i) => `${i * 10}-${i * 10 + 10}%: ${n}`).join(", ")}`}>
                 {buckets.map((n, i) => (
                   <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1.5" title={`${i * 10}-${i * 10 + 10}%: ${n}`}>
                     <span className="font-mono text-xs font-semibold text-slate-600">{n || ""}</span>
-                    <div className={`w-full rounded-t-lg ${i * 10 >= PASS_PERCENT ? "bg-emerald-500" : "bg-slate-300"}`} style={{ height: `${Math.max(n ? 8 : 3, (n / maxBucket) * 200)}px`, opacity: n ? 1 : 0.4 }} />
+                    <div className={`w-full rounded-t-lg ${i * 10 >= PASS_PERCENT ? "bg-emerald-500" : "bg-slate-300"}`} style={{ height: `${Math.max(n ? 8 : 3, (n / maxBucket) * 160)}px`, opacity: n ? 1 : 0.4 }} />
                   </div>
                 ))}
               </div>
-              <div className="mt-2 flex gap-2 font-mono text-[11px] text-slate-400">
+              <div className="mt-2 flex gap-1 font-mono text-[10px] text-slate-400 sm:gap-2 sm:text-[11px]">
                 {buckets.map((_, i) => (
                   <span key={i} className="flex-1 text-center">{i * 10}</span>
                 ))}

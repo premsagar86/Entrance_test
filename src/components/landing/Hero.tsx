@@ -14,28 +14,28 @@ export function Hero({ viewer }: { viewer: Viewer }) {
             </p>
           </SpringIn>
           <SpringIn y={20} delay={0.06}>
-            <h1 className="mt-5 text-4xl font-extrabold leading-[1.08] tracking-tight text-slate-900 sm:text-5xl lg:text-[3.4rem]">
+            <h1 className="mt-5 text-3xl font-extrabold leading-[1.08] tracking-tight text-slate-900 sm:text-5xl lg:text-[3.4rem]">
               Run fair, timed aptitude tests, and see results{" "}
               <span className="bg-gradient-to-r from-brand-600 to-cyan-500 bg-clip-text text-transparent">the moment they finish.</span>
             </h1>
           </SpringIn>
           <SpringIn y={20} delay={0.12}>
-            <p className="mt-5 max-w-xl text-lg leading-relaxed text-slate-600">
+            <p className="mt-5 max-w-xl text-base leading-relaxed text-slate-600 sm:text-lg">
               Upload a question paper, publish a test, and let students sit it on any device. The timer is enforced by the server, answers autosave, and scoring is instant.
             </p>
           </SpringIn>
           <SpringIn y={20} delay={0.18} className="mt-8 flex flex-wrap gap-3">
             {viewer === null ? (
               <>
-                <Link href="/login" className="inline-flex h-12 items-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-cyan-500 px-6 text-sm font-semibold text-white shadow-[0_10px_30px_-10px_rgba(37,99,235,0.7)] transition hover:-translate-y-0.5 hover:from-brand-700 hover:to-cyan-600">
+                <Link href="/login" className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-cyan-500 px-6 text-sm font-semibold text-white shadow-[0_10px_30px_-10px_rgba(37,99,235,0.7)] transition hover:-translate-y-0.5 hover:from-brand-700 hover:to-cyan-600 sm:w-auto">
                   Student sign in <ArrowRight className="h-4 w-4" />
                 </Link>
-                <Link href="/admin/login" className="inline-flex h-12 items-center rounded-xl border border-slate-300 bg-white/80 px-6 text-sm font-semibold text-slate-700 backdrop-blur transition hover:-translate-y-0.5 hover:bg-white">
+                <Link href="/admin/login" className="inline-flex h-12 w-full items-center justify-center rounded-xl border border-slate-300 bg-white/80 px-6 text-sm font-semibold text-slate-700 backdrop-blur transition hover:-translate-y-0.5 hover:bg-white sm:w-auto">
                   Admin sign in
                 </Link>
               </>
             ) : (
-              <Link href={viewer === "ADMIN" ? "/admin" : "/dashboard"} className="inline-flex h-12 items-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-cyan-500 px-6 text-sm font-semibold text-white shadow-[0_10px_30px_-10px_rgba(37,99,235,0.7)] transition hover:-translate-y-0.5">
+              <Link href={viewer === "ADMIN" ? "/admin" : "/dashboard"} className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-cyan-500 px-6 text-sm font-semibold text-white shadow-[0_10px_30px_-10px_rgba(37,99,235,0.7)] transition hover:-translate-y-0.5 sm:w-auto">
                 {viewer === "ADMIN" ? "Go to admin panel" : "Go to dashboard"} <ArrowRight className="h-4 w-4" />
               </Link>
             )}

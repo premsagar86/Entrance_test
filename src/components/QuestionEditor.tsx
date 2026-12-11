@@ -192,12 +192,12 @@ export function QuestionForm({ testId, initial, title, onSaved, onCancel }: { te
           {options.map((o, i) => (
             <div key={i} className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
               <span className="w-5 shrink-0 text-sm font-semibold text-slate-500">{LETTERS[i]}</span>
-              <input className={`input-base h-10 min-w-0 flex-1 basis-40 ${correct === i ? "border-emerald-400 bg-emerald-50/50" : ""}`} value={o} onChange={(e) => setOpt(i, e.target.value)} aria-label={`Option ${LETTERS[i]}`} />
+              <input className={`input-base h-10 min-w-[140px] flex-1 basis-40 ${correct === i ? "border-emerald-400 bg-emerald-50/50" : ""}`} value={o} onChange={(e) => setOpt(i, e.target.value)} aria-label={`Option ${LETTERS[i]}`} />
               <button
                 type="button"
                 aria-pressed={correct === i}
                 onClick={() => setCorrect(correct === i ? null : i)}
-                className={`press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 ${correct === i ? "bg-emerald-500 text-white shadow-sm" : "border border-slate-300 bg-white text-slate-600 hover:border-brand-300 hover:text-brand-700"}`}
+                className={`press inline-flex h-10 shrink-0 items-center gap-1.5 rounded-lg px-2.5 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 sm:px-3 ${correct === i ? "bg-emerald-500 text-white shadow-sm" : "border border-slate-300 bg-white text-slate-600 hover:border-brand-300 hover:text-brand-700"}`}
               >
                 {correct === i ? <><CheckCircle2 className="h-3.5 w-3.5" /> Correct answer</> : "Set as answer"}
               </button>

@@ -195,7 +195,7 @@ function PortalSidebar({ name: adminName, role, panelLabel, logoutTo, items, chi
   );
 
   return (
-    <div className="min-h-dvh overflow-x-hidden bg-app">
+    <div className="min-h-dvh overflow-x-clip bg-app">
       {/* Desktop sidebar */}
       <motion.aside
         initial={false}
