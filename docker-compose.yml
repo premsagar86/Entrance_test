@@ -19,7 +19,7 @@ services:
 
   # One-shot tools. Run on demand:
   #   docker compose run --rm migrate                                  (apply migrations)
-  #   docker compose run --rm migrate npx tsx prisma/seed.ts           (create the admin)
+  #   docker compose run --rm migrate npx tsx backend/prisma/seed.ts   (create the admin)
   #   docker compose run --rm migrate npx tsx scripts/cleanup-attempts.ts
   migrate:
     image: ${IMAGE:-ghcr.io/premsagar86/entrance_test}:${TAG:-latest}-tools

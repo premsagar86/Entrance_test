@@ -13,11 +13,11 @@
     "lint": "eslint .",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
-    "db:seed": "tsx prisma/seed.ts",
+    "db:seed": "node --env-file-if-exists=backend/.env --import tsx backend/prisma/seed.ts",
     "mail:test": "node --env-file=.env --import tsx scripts/mail-test.ts",
     "cleanup": "node --env-file=.env --import tsx scripts/cleanup-attempts.ts",
     "storage:migrate-r2": "node --env-file=.env --import tsx scripts/migrate-documents-to-r2.ts",
-    "db:demo": "node --env-file=.env --import tsx prisma/seed-demo.ts",
+    "db:demo": "node --env-file-if-exists=backend/.env --import tsx backend/prisma/seed-demo.ts",
     "loadtest:seed": "node --env-file=.env --import tsx scripts/loadtest/seed-load-students.ts",
     "loadtest:verify": "node --env-file=.env --import tsx scripts/loadtest/verify-results.ts"
   },
@@ -51,6 +51,7 @@
     "vitest": "^5.1.2"
   },
   "prisma": {
-    "seed": "tsx prisma/seed.ts"
+    "schema": "backend/prisma/schema.prisma",
+    "seed": "tsx backend/prisma/seed.ts"
   }
 }

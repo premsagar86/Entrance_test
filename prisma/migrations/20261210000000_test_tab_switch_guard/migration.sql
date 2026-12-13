@@ -1,1 +1,0 @@
-ALTER TABLE "tests" ADD COLUMN IF NOT EXISTS "tab_switch_guard" BOOLEAN NOT NULL DEFAULT true;
