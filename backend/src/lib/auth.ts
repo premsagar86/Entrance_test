@@ -1,6 +1,7 @@
 import type { Request, Response } from "express";
 import type { UserType } from "@prisma/client";
 import { allowedOrigins } from "./env.js";
+import { PasswordQueueOverloadError } from "./crypto.js";
 import { getSession, type SessionInfo } from "./session.js";
 
 export class HttpError extends Error {
@@ -42,6 +43,9 @@ export function assertSameOrigin(req: Request) {
 export function handleError(res: Response, e: unknown) {
   if (e instanceof HttpError) {
     return res.status(e.status).json({ error: e.message });
+  }
+  if (e instanceof PasswordQueueOverloadError) {
+    return res.status(503).setHeader("Retry-After", "5").json({ error: e.message });
   }
   const typed = e as { type?: string; status?: number; code?: string };
   if (typed?.type === "entity.too.large" || typed?.status === 413 || typed?.code === "LIMIT_FILE_SIZE") {

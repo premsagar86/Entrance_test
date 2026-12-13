@@ -30,11 +30,14 @@ export function Navbar({ viewer }: { viewer: Viewer }) {
   const buttons =
     viewer === null ? (
       <>
-        <Link href="/admin/login" className="hidden h-10 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:inline-flex">
+        <Link href="/admin/login" className="hidden h-10 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 md:inline-flex">
           Admin sign in
         </Link>
-        <Link href="/login" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-gradient-to-r from-brand-600 to-cyan-500 px-3 text-xs font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-cyan-600 sm:h-10 sm:px-4 sm:text-sm">
-          Student sign in
+        <Link href="/login" className="hidden h-10 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:inline-flex">
+          Sign in
+        </Link>
+        <Link href="/signup" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-gradient-to-r from-brand-600 to-cyan-500 px-3 text-xs font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-cyan-600 sm:h-10 sm:px-4 sm:text-sm">
+          Student sign up
         </Link>
       </>
     ) : (
@@ -60,6 +63,7 @@ export function Navbar({ viewer }: { viewer: Viewer }) {
           ))}
           <HoverMenu label="Explore" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-brand-600">
             <HoverMenu label="For Students" icon={GraduationCap}>
+              <HoverMenuItem label="Student sign up" href="/signup" icon={GraduationCap} />
               <HoverMenuItem label="Student sign in" href="/login" icon={GraduationCap} />
               <HoverMenuItem label="How it works" href="#how" icon={BookOpen} />
               <HoverMenuItem label="Student FAQ" href="#faq" icon={HelpCircle} />
@@ -96,9 +100,14 @@ export function Navbar({ viewer }: { viewer: Viewer }) {
                 </a>
               ))}
               {viewer === null && (
-                <Link href="/admin/login" onClick={() => setOpen(false)} className="mt-1 block rounded-lg px-3 py-2.5 text-sm font-semibold text-brand-600 hover:bg-brand-50">
-                  Admin sign in
-                </Link>
+                <>
+                  <Link href="/login" onClick={() => setOpen(false)} className="mt-1 block rounded-lg px-3 py-2.5 text-sm font-semibold text-slate-800 hover:bg-slate-50">
+                    Student sign in
+                  </Link>
+                  <Link href="/admin/login" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2.5 text-sm font-semibold text-brand-600 hover:bg-brand-50">
+                    Admin sign in
+                  </Link>
+                </>
               )}
               <Link href="/help" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-slate-50">
                 Help &amp; guides

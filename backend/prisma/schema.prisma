@@ -57,17 +57,19 @@ model Admin {
 }
 
 model Student {
-  id          String           @id @default(cuid())
-  email       String           @unique
-  rollNo      String?          @unique @map("roll_no")
-  name        String
-  dobHash     String           @map("dob_hash") // HMAC(DOB, pepper)
-  batch       String?
-  createdAt   DateTime         @default(now())
-  assignments TestAssignment[]
-  attempts    Attempt[]
+  id           String           @id @default(cuid())
+  email        String           @unique
+  rollNo       String?          @unique @map("roll_no")
+  name         String
+  dobHash      String           @default("none") @map("dob_hash") // HMAC(DOB, pepper) or "none"
+  passwordHash String?          @map("password_hash")
+  batch        String?
+  createdAt    DateTime         @default(now())
+  assignments  TestAssignment[]
+  attempts     Attempt[]
 
   @@index([createdAt])
+  @@index([batch])
   @@map("students")
 }
 
@@ -145,6 +147,8 @@ model Test {
   holdResults       Boolean          @default(false) @map("hold_results")
   showAnswers       Boolean          @default(false) @map("show_answers")
   tabSwitchGuard    Boolean          @default(true) @map("tab_switch_guard")
+  assignAll         Boolean          @default(false) @map("assign_all")
+  assignBatches     String[]         @default([]) @map("assign_batches")
   resultsReleasedAt DateTime?        @map("results_released_at")
   createdAt         DateTime         @default(now()) @map("created_at")
   questions         Question[]

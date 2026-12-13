@@ -29,13 +29,32 @@ function cookieOptions(expires?: Date) {
   };
 }
 
-export async function createSession(res: Response, userType: UserType, userId: string) {
+export function buildSessionTimes(userType: UserType) {
   const policy = SESSION_POLICY[userType];
   const now = Date.now();
-  const token = randomToken(32);
-  const expiresAt = new Date(now + policy.idleMs);
-  const absoluteExpiresAt = new Date(now + policy.absoluteMs);
+  return {
+    expiresAt: new Date(now + policy.idleMs),
+    absoluteExpiresAt: new Date(now + policy.absoluteMs),
+  };
+}
 
+export function attachSessionCookie(
+  res: Response,
+  userType: UserType,
+  userId: string,
+  idHash: string,
+  token: string,
+  times: { expiresAt: Date; absoluteExpiresAt: Date },
+) {
+  if (userType === "STUDENT") {
+    cacheSession(idHash, { userType, userId }, times.expiresAt.getTime(), times.absoluteExpiresAt.getTime());
+  }
+  res.cookie(COOKIE_NAMES[userType], token, cookieOptions(times.absoluteExpiresAt));
+}
+
+export async function createSession(res: Response, userType: UserType, userId: string) {
+  const times = buildSessionTimes(userType);
+  const token = randomToken(32);
   const idHash = sha256(token);
   await db.$executeRaw`
     WITH revoked AS (
@@ -43,11 +62,8 @@ export async function createSession(res: Response, userType: UserType, userId: s
       WHERE user_type = ${userType}::"UserType" AND user_id = ${userId} AND revoked_at IS NULL
     )
     INSERT INTO sessions (id_hash, user_type, user_id, expires_at, absolute_expires_at)
-    VALUES (${idHash}, ${userType}::"UserType", ${userId}, ${expiresAt}, ${absoluteExpiresAt})`;
-  if (userType === "STUDENT") {
-    cacheSession(idHash, { userType, userId }, expiresAt.getTime(), absoluteExpiresAt.getTime());
-  }
-  res.cookie(COOKIE_NAMES[userType], token, cookieOptions(absoluteExpiresAt));
+    VALUES (${idHash}, ${userType}::"UserType", ${userId}, ${times.expiresAt}, ${times.absoluteExpiresAt})`;
+  attachSessionCookie(res, userType, userId, idHash, token, times);
 }
 
 export interface SessionInfo {

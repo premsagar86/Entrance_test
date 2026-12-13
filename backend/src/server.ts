@@ -1,7 +1,9 @@
+import "./lib/bootstrap.js";
 import express, { type NextFunction, type Request, type Response } from "express";
 import cookieParser from "cookie-parser";
 import { allowedOrigins, envInt } from "./lib/env.js";
 import { handleError } from "./lib/auth.js";
+import { flushAuditLogs } from "./lib/audit.js";
 import { systemRouter } from "./routes/system.js";
 import { authRouter } from "./routes/auth.js";
 import { studentRouter } from "./routes/student.js";
@@ -67,3 +69,9 @@ const server = app.listen(port, host, () => {
 // Keep idle exam sockets alive across autosave/submit gaps (matches load-test tuning).
 server.keepAliveTimeout = keepAliveMs;
 server.headersTimeout = keepAliveMs + 1_000;
+
+for (const sig of ["SIGTERM", "SIGINT"] as const) {
+  process.on(sig, () => {
+    void flushAuditLogs().finally(() => process.exit(0));
+  });
+}

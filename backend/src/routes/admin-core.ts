@@ -9,6 +9,7 @@ import { MISSING_DOB_HASH, hashDob, normalizeDob, parseImportDob } from "../lib/
 import { MAX_IMPORT_BYTES, parseStudentImportCsv } from "../lib/student-import.js";
 import { PASS_PERCENT } from "../lib/results.js";
 import { emitStudentEvent } from "../lib/live-events.js";
+import { invalidateBatchesCache, mergePresetBatches } from "../lib/batch-cache.js";
 
 export const adminCoreRouter = Router();
 
@@ -138,7 +139,15 @@ adminCoreRouter.get(
       db.student.groupBy({ by: ["batch"], where: { batch: { not: null } }, _count: { _all: true }, orderBy: { batch: "asc" } }),
       db.student.count(),
     ]);
-    const items = groups.filter((g) => g.batch && g.batch.trim()).map((g) => ({ name: g.batch as string, count: g._count._all }));
+    const counts = new Map<string, number>();
+    for (const g of groups) {
+      const name = g.batch?.trim();
+      if (name) counts.set(name, (counts.get(name) ?? 0) + g._count._all);
+    }
+    const items = mergePresetBatches(Array.from(counts.keys())).map((name) => ({
+      name,
+      count: counts.get(name) ?? 0,
+    }));
     return res.json({ items, total });
   }),
 );
@@ -188,6 +197,7 @@ adminCoreRouter.post(
         },
         select: { id: true },
       });
+      invalidateBatchesCache();
       await audit(`admin:${admin.userId}`, "student.create", { id: s.id });
       return res.status(201).json({ id: s.id });
     } catch (e) {
@@ -215,6 +225,7 @@ adminCoreRouter.post(
 
     const { valid, errors } = parsed;
     const result = valid.length > 0 ? await db.student.createMany({ data: valid, skipDuplicates: true }) : { count: 0 };
+    if (result.count > 0) invalidateBatchesCache();
     await audit(`admin:${admin.userId}`, "student.import", { created: result.count, rejected: errors.length });
     return res.json({
       created: result.count,
@@ -231,7 +242,7 @@ adminCoreRouter.patch(
     const admin = await requireAdmin(req);
     const id = parseParam(idSchema, req.params.id);
     const body = parseJson(req, studentPatchSchema);
-    const existing = await db.student.findUnique({ where: { id }, select: { rollNo: true, dobHash: true } });
+    const existing = await db.student.findUnique({ where: { id }, select: { rollNo: true, dobHash: true, passwordHash: true } });
     if (!existing) return res.status(404).json({ error: "Not found" });
 
     const { dob, email, name, rollNo, batch } = body;
@@ -245,15 +256,15 @@ adminCoreRouter.patch(
 
     if (dob !== undefined) {
       if (dob === null || !dob.trim()) {
-        if (!nextRollNo) return res.status(400).json({ error: "DOB cannot be cleared without a roll number" });
+        if (!nextRollNo && !existing.passwordHash) return res.status(400).json({ error: "DOB cannot be cleared without a roll number or password" });
         data.dobHash = MISSING_DOB_HASH;
       } else {
         const n = parseImportDob(dob);
         if (!n) return res.status(400).json({ error: "DOB must be YYYY-MM-DD or DD-MM-YYYY" });
         data.dobHash = hashDob(n, env().DOB_PEPPER);
       }
-    } else if (rollNo !== undefined && !nextRollNo && existing.dobHash === MISSING_DOB_HASH) {
-      return res.status(400).json({ error: "Roll number cannot be cleared when DOB is missing" });
+    } else if (rollNo !== undefined && !nextRollNo && existing.dobHash === MISSING_DOB_HASH && !existing.passwordHash) {
+      return res.status(400).json({ error: "Roll number cannot be cleared when DOB and password are missing" });
     }
 
     let updated;
@@ -268,6 +279,7 @@ adminCoreRouter.patch(
       if ((e as { code?: string }).code === "P2002") return res.status(409).json({ error: "Email or roll number already exists" });
       throw e;
     }
+    invalidateBatchesCache();
     await audit(`admin:${admin.userId}`, "student.update", { id });
     emitStudentEvent("profile", { studentId: id });
     const { dobHash, ...student } = updated;
@@ -290,6 +302,7 @@ adminCoreRouter.delete(
       return true;
     });
     if (!deleted) return res.status(404).json({ error: "Not found" });
+    invalidateBatchesCache();
     await audit(`admin:${admin.userId}`, "student.delete", { id });
     emitStudentEvent("profile", { studentId: id });
     return res.json({ ok: true });

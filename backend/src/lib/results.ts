@@ -72,7 +72,7 @@ export async function loadTestResults(testId: string): Promise<TestResults | nul
   const totalMarks = test.questions.reduce((s, q) => s + q.marks, 0);
   const qCount = test.questions.length;
 
-  const [attempts, assignments, counts, perQuestion] = await Promise.all([
+  const [attempts, assignments, counts, perQuestion, allEligibleStudents] = await Promise.all([
     db.attempt.findMany({
       where: { testId },
       include: { student: { select: { id: true, name: true, email: true, rollNo: true, batch: true } } },
@@ -80,6 +80,14 @@ export async function loadTestResults(testId: string): Promise<TestResults | nul
     db.testAssignment.findMany({ where: { testId }, include: { student: { select: { id: true, name: true, email: true, rollNo: true, batch: true } } } }),
     db.answer.groupBy({ by: ["attemptId", "isCorrect"], where: { attempt: { testId } }, _count: { _all: true } }),
     db.answer.groupBy({ by: ["questionId", "isCorrect"], where: { attempt: { testId, status: { not: "IN_PROGRESS" } } }, _count: { _all: true } }),
+    test.assignAll
+      ? db.student.findMany({ select: { id: true, name: true, email: true, rollNo: true, batch: true } })
+      : test.assignBatches.length > 0
+        ? db.student.findMany({
+            where: { OR: [{ batch: { in: test.assignBatches } }, { assignments: { some: { testId } } }] },
+            select: { id: true, name: true, email: true, rollNo: true, batch: true },
+          })
+        : Promise.resolve(null),
   ]);
 
   const tally = new Map<string, { correct: number; wrong: number }>();
@@ -121,7 +129,10 @@ export async function loadTestResults(testId: string): Promise<TestResults | nul
   for (let i = 0; i < rows.length; i++) if (rows[i].rank === 0) rows[i].rank = rows[i - 1].rank;
 
   const attemptedIds = new Set(attempts.map((a) => a.studentId));
-  const notStarted: PersonRow[] = assignments.filter((a) => !attemptedIds.has(a.studentId)).map((a) => ({ studentId: a.student.id, name: a.student.name, email: a.student.email, rollNo: a.student.rollNo, batch: a.student.batch }));
+  const poolStudents = allEligibleStudents ?? assignments.map((a) => a.student);
+  const notStarted: PersonRow[] = poolStudents
+    .filter((s) => !attemptedIds.has(s.id))
+    .map((s) => ({ studentId: s.id, name: s.name, email: s.email, rollNo: s.rollNo, batch: s.batch }));
   const inProgress: PersonRow[] = attempts.filter((a) => a.status === "IN_PROGRESS").map((a) => ({ studentId: a.student.id, name: a.student.name, email: a.student.email, rollNo: a.student.rollNo, batch: a.student.batch, attemptId: a.id }));
 
   let stats: TestResults["stats"] = null;
