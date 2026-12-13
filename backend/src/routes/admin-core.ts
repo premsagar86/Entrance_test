@@ -10,6 +10,14 @@ import { MAX_IMPORT_BYTES, parseStudentImportCsv } from "../lib/student-import.j
 import { PASS_PERCENT } from "../lib/results.js";
 import { emitStudentEvent } from "../lib/live-events.js";
 import { invalidateBatchesCache, mergePresetBatches } from "../lib/batch-cache.js";
+import { csvCell } from "../lib/csv.js";
+import { normalizePerformanceBand } from "../lib/performance-bands.js";
+import {
+  loadStudentPerformanceDetail,
+  normalizeStudentSort,
+  queryAllFilteredStudentRows,
+  queryStudentPerformancePage,
+} from "../lib/student-performance.js";
 
 export const adminCoreRouter = Router();
 
@@ -158,24 +166,71 @@ adminCoreRouter.get(
     await requireAdmin(req);
     const page = Math.max(1, Math.min(100_000, Math.floor(Number(req.query.page ?? 1) || 1)));
     const q = String(req.query.q ?? "").slice(0, 100);
-    const where = q
-      ? { OR: [{ email: { contains: q, mode: "insensitive" as const } }, { name: { contains: q, mode: "insensitive" as const } }, { rollNo: { contains: q, mode: "insensitive" as const } }] }
-      : {};
-    const [rawItems, total] = await Promise.all([
-      db.student.findMany({
-        where,
-        orderBy: { createdAt: "desc" },
-        skip: (page - 1) * 50,
-        take: 50,
-        select: { id: true, email: true, name: true, rollNo: true, batch: true, dobHash: true, createdAt: true },
-      }),
-      db.student.count({ where }),
-    ]);
-    const items = rawItems.map(({ dobHash, ...rest }) => ({
-      ...rest,
-      hasDob: dobHash !== MISSING_DOB_HASH,
-    }));
-    return res.json({ items, total, page });
+    const batch = String(req.query.batch ?? "").slice(0, 60).trim();
+    const band = normalizePerformanceBand(req.query.band);
+    const testId = String(req.query.testId ?? "").slice(0, 40).trim();
+    const sort = normalizeStudentSort(req.query.sort);
+
+    const data = await queryStudentPerformancePage({
+      page,
+      pageSize: 50,
+      q,
+      batch,
+      band,
+      testId,
+      sort,
+    });
+    return res.json(data);
+  }),
+);
+
+adminCoreRouter.get(
+  "/students/export",
+  route(async (req, res) => {
+    const admin = await requireAdmin(req);
+    const q = String(req.query.q ?? "").slice(0, 100);
+    const batch = String(req.query.batch ?? "").slice(0, 60).trim();
+    const band = normalizePerformanceBand(req.query.band);
+    const testId = String(req.query.testId ?? "").slice(0, 40).trim();
+    const sort = normalizeStudentSort(req.query.sort);
+
+    const rows = await queryAllFilteredStudentRows({ q, batch, band, testId, sort });
+    const header = ["Name", "Email", "Roll No", "Batch", "Tests Completed", "Avg %", "Best %", "Joined"];
+    const lines = [
+      header.join(","),
+      ...rows.map((r) =>
+        [
+          r.name,
+          r.email,
+          r.rollNo ?? "",
+          r.batch ?? "",
+          r.testsCompleted,
+          r.avgPct === null ? "" : `${r.avgPct}%`,
+          r.bestPct === null ? "" : `${r.bestPct}%`,
+          r.createdAt.slice(0, 10),
+        ]
+          .map(csvCell)
+          .join(","),
+      ),
+    ];
+
+    await audit(`admin:${admin.userId}`, "students.export", { batch: batch || "all", band, rows: rows.length });
+    const safeBatch = (batch || "all-students").replace(/[^\w\- ]/g, "").trim().replace(/\s+/g, "-").slice(0, 40) || "students";
+    res.setHeader("Content-Type", "text/csv; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="${safeBatch}-${band}.csv"`);
+    res.setHeader("Cache-Control", "no-store");
+    return res.send("\uFEFF" + lines.join("\r\n"));
+  }),
+);
+
+adminCoreRouter.get(
+  "/students/:id/performance",
+  route(async (req, res) => {
+    await requireAdmin(req);
+    const id = parseParam(idSchema, req.params.id);
+    const detail = await loadStudentPerformanceDetail(id);
+    if (!detail) return res.status(404).json({ error: "Not found" });
+    return res.json(detail);
   }),
 );
 

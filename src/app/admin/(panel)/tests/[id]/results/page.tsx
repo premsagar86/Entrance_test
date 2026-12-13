@@ -7,6 +7,7 @@ import { ArrowUpDown, BarChart3, ChevronRight, Download, Eye, EyeOff, Medal, Ref
 import { motion } from "motion/react";
 import { api, errorMessage, peekApi, prefetchApi } from "@/lib/client-api";
 import { notifyLiveUpdate } from "@/lib/live-updates";
+import { TEST_RESULT_BANDS, matchesPerformanceBand, type PerformanceBand } from "@/lib/performance-bands";
 import { Avatar, Badge, Button, Empty, LinkButton, PageHeader, Panel, Select, Skeleton, SkeletonCards, SkeletonRows, Spinner, formatDate } from "@/components/admin";
 import { CountUp, Expand, SPRING_SOFT, SpringIn } from "@/components/motion";
 import { StopTestControl } from "@/components/StopTestControl";
@@ -73,6 +74,7 @@ export default function ResultsPage() {
   const [tab, setTab] = useState<Tab>("results");
   const [q, setQ] = useState("");
   const [batch, setBatch] = useState("");
+  const [band, setBand] = useState<PerformanceBand>("all");
   const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: "rank", dir: 1 });
   const [open, setOpen] = useState<string | null>(null);
   const [releasing, setReleasing] = useState(false);
@@ -115,11 +117,26 @@ export default function ResultsPage() {
     [q, batch],
   );
 
+  const preBandRows = useMemo(
+    () => (data?.rows ?? []).filter((r) => !pending.has(`attempt:${r.attemptId}`) && matches(r)),
+    [data, matches, pending],
+  );
+
+  const bandCounts = useMemo(() => {
+    return {
+      all: preBandRows.length,
+      lt40: preBandRows.filter((r) => matchesPerformanceBand(r.percentage, "lt40")).length,
+      "40to75": preBandRows.filter((r) => matchesPerformanceBand(r.percentage, "40to75")).length,
+      gt75: preBandRows.filter((r) => matchesPerformanceBand(r.percentage, "gt75")).length,
+      "100": preBandRows.filter((r) => matchesPerformanceBand(r.percentage, "100")).length,
+    } as Record<PerformanceBand, number>;
+  }, [preBandRows]);
+
   const rows = useMemo(() => {
-    const list = (data?.rows ?? []).filter((r) => !pending.has(`attempt:${r.attemptId}`) && matches(r));
+    const list = preBandRows.filter((r) => matchesPerformanceBand(r.percentage, band));
     const v = (r: Row) => (sort.key === "rank" ? r.rank : sort.key === "name" ? r.name.toLowerCase() : sort.key === "score" ? r.score : r.timeTakenSec ?? Infinity);
     return list.sort((a, b) => (v(a) < v(b) ? -1 : v(a) > v(b) ? 1 : 0) * sort.dir);
-  }, [data, matches, sort, pending]);
+  }, [preBandRows, band, sort]);
 
   const scheduleAttemptReset = useCallback(
     (attemptId: string, studentName?: string) => {
@@ -279,22 +296,33 @@ export default function ResultsPage() {
           </div>
 
           <div className="mt-6 grid gap-6 xl:grid-cols-2">
-            <Panel index={2} title="Score distribution" description="Number of students by percentage band.">
+            <Panel index={2} title="Score distribution" description="Number of students by percentage band. Click a bar to filter results.">
               <div role="img" aria-label={`Score distribution: ${data.distribution.join(", ")} students per 10 percent band`} className="flex h-40 items-end gap-1.5">
-                {data.distribution.map((n, i) => (
-                  <div key={i} className="flex h-full flex-1 flex-col items-center justify-end gap-1">
-                    <span className="text-xs text-slate-500">{n || ""}</span>
-                    <motion.div
-                      initial={{ scaleY: 0 }}
-                      animate={{ scaleY: 1 }}
-                      transition={{ ...SPRING_SOFT, delay: i * 0.03 }}
-                      className="w-full origin-bottom rounded-t bg-gradient-to-t from-brand-600 to-cyan-400 transition-[filter] hover:brightness-110"
-                      title={`${n} student${n === 1 ? "" : "s"}`}
-                      style={{ height: `${(n / maxBucket) * 100}%`, minHeight: n ? 4 : 0 }}
-                    />
-                    <span className="text-[10px] text-slate-400">{i * 10}</span>
-                  </div>
-                ))}
+                {data.distribution.map((n, i) => {
+                  const targetBand: PerformanceBand = i < 4 ? "lt40" : i <= 7 ? "40to75" : "gt75";
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      onClick={() => {
+                        setTab("results");
+                        setBand((prev) => (prev === targetBand ? "all" : targetBand));
+                      }}
+                      className="flex h-full flex-1 flex-col items-center justify-end gap-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
+                    >
+                      <span className="text-xs text-slate-500">{n || ""}</span>
+                      <motion.div
+                        initial={{ scaleY: 0 }}
+                        animate={{ scaleY: 1 }}
+                        transition={{ ...SPRING_SOFT, delay: i * 0.03 }}
+                        className="w-full origin-bottom rounded-t bg-gradient-to-t from-brand-600 to-cyan-400 transition-[filter] hover:brightness-110"
+                        title={`${n} student${n === 1 ? "" : "s"} (${i * 10}–${i * 10 + 10}%)`}
+                        style={{ height: `${(n / maxBucket) * 100}%`, minHeight: n ? 4 : 0 }}
+                      />
+                      <span className="text-[10px] text-slate-400">{i * 10}</span>
+                    </button>
+                  );
+                })}
               </div>
               <p className="mt-1 text-center text-xs text-slate-400">Percentage (band start)</p>
             </Panel>
@@ -336,6 +364,32 @@ export default function ResultsPage() {
             </Select>
           )}
         </div>
+
+        {tab === "results" && (
+          <div className="mb-4 flex flex-wrap gap-1.5" role="tablist" aria-label="Filter results by score band">
+            {TEST_RESULT_BANDS.map((b) => {
+              const active = band === b.key;
+              return (
+                <button
+                  key={b.key}
+                  type="button"
+                  role="tab"
+                  aria-selected={active}
+                  title={b.description}
+                  onClick={() => setBand(b.key)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
+                    active ? "bg-slate-900 text-white" : "bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-50"
+                  }`}
+                >
+                  {b.label}
+                  <span className={`rounded-full px-1.5 font-mono text-[11px] ${active ? "bg-white/20 text-white" : "bg-slate-100 text-slate-500"}`}>
+                    {bandCounts[b.key] ?? 0}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
 
         {tab === "results" && (
           rows.length === 0 ? <Empty title={data.rows.length ? "No students match your filters" : "No submissions yet"} /> : (
