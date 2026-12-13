@@ -13,10 +13,12 @@ import { FloatField } from "@/components/auth/FloatField";
 
 const stg = (i: number) => ({ "--i": i }) as CSSProperties;
 
-export function StudentLoginForm({}: { active: boolean; turnstileSiteKey?: string }) {
+type VerifyMode = "rollNo" | "dob";
+
+export function StudentLoginForm({ onSwitchToSignUp }: { active: boolean; turnstileSiteKey?: string; onSwitchToSignUp?: () => void }) {
   // const siteKey = resolveTurnstileSiteKey(_turnstileSiteKey);
   const router = useRouter();
-  const [mode, setMode] = useState<"rollNo" | "dob">("rollNo");
+  const [mode, setMode] = useState<VerifyMode>("rollNo");
   const [email, setEmail] = useState("");
   const [secret, setSecret] = useState("");
   // const [token, setToken] = useState("");
@@ -46,17 +48,23 @@ export function StudentLoginForm({}: { active: boolean; turnstileSiteKey?: strin
       router.replace("/dashboard");
       return;
     }
-    fail(res.status === 429 ? "Too many attempts. Please wait a few minutes and try again." : res.data.error ?? "Login failed.");
+    fail(
+      res.status === 429
+        ? "Too many attempts. Please wait a few minutes and try again."
+        : res.status === 503
+          ? "Server is busy. Please retry in a few seconds."
+          : res.data.error ?? "Login failed.",
+    );
     // setResetKey((k) => k + 1);
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-5">
+    <form onSubmit={onSubmit} className="space-y-4">
       <div className="stg" style={stg(0)}>
         <FloatField label="Email" icon={Mail} type="email" autoComplete="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
       </div>
       <div className="stg space-y-2" style={stg(1)}>
-        <span className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">Verify with</span>
+        <span className="block font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">Sign in with</span>
         <Segmented
           value={mode}
           onChange={(m) => {
@@ -73,7 +81,18 @@ export function StudentLoginForm({}: { active: boolean; turnstileSiteKey?: strin
         {mode === "dob" ? (
           <FloatField key="dob" label="Date of birth" alwaysFloat type="date" required value={secret} onChange={(e) => setSecret(e.target.value)} />
         ) : (
-          <FloatField key="roll" label="Roll number" icon={Hash} type="text" autoComplete="off" maxLength={40} required value={secret} onChange={(e) => setSecret(e.target.value)} />
+          <FloatField
+            key="roll"
+            label="Roll number"
+            icon={Hash}
+            type="text"
+            autoComplete="off"
+            maxLength={40}
+            required
+            hint="Enter your roll number as your password."
+            value={secret}
+            onChange={(e) => setSecret(e.target.value)}
+          />
         )}
       </div>
       {/* {_active && <Turnstile siteKey={siteKey} onToken={onToken} resetKey={resetKey} />} */}
@@ -82,11 +101,20 @@ export function StudentLoginForm({}: { active: boolean; turnstileSiteKey?: strin
           <ErrorText message={error} />
         </motion.div>
       )}
-      <div className="stg" style={stg(3)}>
+      <div className="stg pt-1" style={stg(3)}>
         <SubmitButton busy={busy}>Sign in</SubmitButton>
       </div>
       <p className="stg text-center text-xs text-slate-500" style={stg(4)}>
-        Can&apos;t sign in? Contact your institute to check your registered details.
+        {onSwitchToSignUp ? (
+          <>
+            New student?{" "}
+            <button type="button" onClick={onSwitchToSignUp} className="font-semibold text-brand-600 hover:underline">
+              Create an account
+            </button>
+          </>
+        ) : (
+          "Can't sign in? Contact your institute to check your registered details."
+        )}
       </p>
     </form>
   );

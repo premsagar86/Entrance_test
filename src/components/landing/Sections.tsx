@@ -246,7 +246,8 @@ export function FinalCta({ viewer }: { viewer: Viewer }) {
           <div className="relative mt-8 flex flex-wrap justify-center gap-3">
             {viewer === null ? (
               <>
-                <Link href="/login" className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-white px-6 text-sm font-semibold text-brand-700 transition hover:-translate-y-0.5 hover:bg-brand-50 sm:w-auto">Student sign in <ArrowRight className="h-4 w-4" /></Link>
+                <Link href="/signup" className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-white px-6 text-sm font-semibold text-brand-700 transition hover:-translate-y-0.5 hover:bg-brand-50 sm:w-auto">Student sign up <ArrowRight className="h-4 w-4" /></Link>
+                <Link href="/login" className="inline-flex h-12 w-full items-center justify-center rounded-xl border border-white/40 px-6 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-white/10 sm:w-auto">Student sign in</Link>
                 <Link href="/admin/login" className="inline-flex h-12 w-full items-center justify-center rounded-xl border border-white/40 px-6 text-sm font-semibold text-white transition hover:-translate-y-0.5 hover:bg-white/10 sm:w-auto">Admin sign in</Link>
               </>
             ) : (
@@ -279,7 +280,8 @@ export function Footer() {
           <div>
             <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-400">Sign in</p>
             <ul className="mt-3 space-y-2 text-slate-600">
-              <li><Link href="/login" className="hover:text-brand-600">Student</Link></li>
+              <li><Link href="/signup" className="hover:text-brand-600">Student sign up</Link></li>
+              <li><Link href="/login" className="hover:text-brand-600">Student sign in</Link></li>
               <li><Link href="/admin/login" className="hover:text-brand-600">Admin</Link></li>
             </ul>
           </div>

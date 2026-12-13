@@ -271,10 +271,21 @@ adminTestsRouter.post(
     }
     const where = "studentIds" in b ? { id: { in: b.studentIds } } : "batches" in b ? { batch: { in: b.batches } } : "batch" in b ? { batch: b.batch } : {};
     const students = await db.student.findMany({ where, select: { id: true } });
-    const r = await db.testAssignment.createMany({
-      data: students.map((s) => ({ testId, studentId: s.id })),
-      skipDuplicates: true,
-    });
+    const ruleUpdate =
+      "all" in b
+        ? { assignAll: true, assignBatches: [] as string[] }
+        : "batches" in b
+          ? { assignAll: false, assignBatches: b.batches }
+          : "batch" in b
+            ? { assignAll: false, assignBatches: [b.batch] }
+            : null;
+    const [r] = await Promise.all([
+      db.testAssignment.createMany({
+        data: students.map((s) => ({ testId, studentId: s.id })),
+        skipDuplicates: true,
+      }),
+      ...(ruleUpdate ? [db.test.update({ where: { id: testId }, data: ruleUpdate })] : []),
+    ]);
     await audit(`admin:${admin.userId}`, "test.assign", { testId, added: r.count });
     emitStudentEvent("tests", { testId });
     return res.json({ assigned: r.count, matched: students.length });

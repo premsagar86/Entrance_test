@@ -1,0 +1,1 @@
+ALTER TABLE "tests" ADD COLUMN IF NOT EXISTS "assign_batches" TEXT[] NOT NULL DEFAULT '{}';

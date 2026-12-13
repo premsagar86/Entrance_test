@@ -84,27 +84,31 @@ studentRouter.get(
     const { userId: studentId } = await requireStudent(req);
     const now = Date.now();
 
-    const assignments = await db.testAssignment.findMany({
-      where: { studentId, test: { status: "PUBLISHED" } },
+    const me = await db.student.findUnique({ where: { id: studentId }, select: { batch: true } });
+    const tests = await db.test.findMany({
+      where: {
+        status: "PUBLISHED",
+        OR: [
+          { assignAll: true },
+          ...(me?.batch ? [{ assignBatches: { has: me.batch } }] : []),
+          { assignments: { some: { studentId } } },
+        ],
+      },
       select: {
-        test: {
-          select: {
-            id: true,
-            title: true,
-            durationMin: true,
-            totalMarks: true,
-            startAt: true,
-            endAt: true,
-            holdResults: true,
-            resultsReleasedAt: true,
-            tabSwitchGuard: true,
-            _count: { select: { questions: true } },
-          },
-        },
+        id: true,
+        title: true,
+        durationMin: true,
+        totalMarks: true,
+        startAt: true,
+        endAt: true,
+        holdResults: true,
+        resultsReleasedAt: true,
+        tabSwitchGuard: true,
+        _count: { select: { questions: true } },
       },
     });
-    const testIds = assignments.map((a) => a.test.id);
-    let attempts = await db.attempt.findMany({ where: { studentId, testId: { in: testIds } } });
+    const testIds = tests.map((t) => t.id);
+    let attempts = testIds.length ? await db.attempt.findMany({ where: { studentId, testId: { in: testIds } } }) : [];
 
     const stale = attempts.filter((a) => a.status === "IN_PROGRESS" && now > a.expiresAt.getTime() + GRACE_MS);
     if (stale.length) {
@@ -113,7 +117,7 @@ studentRouter.get(
     }
     const byTest = new Map(attempts.map((a) => [a.testId, a]));
 
-    const items = assignments.map(({ test }) => {
+    const items = tests.map((test) => {
       const a = byTest.get(test.id);
       let state: TestState;
       if (a) state = a.status === "IN_PROGRESS" ? "in_progress" : a.status === "SUBMITTED" ? "submitted" : "expired";
@@ -171,8 +175,17 @@ studentRouter.post(
       throw new HttpError(429, "Too many requests. Please wait a moment.");
     }
 
+    const me = await db.student.findUnique({ where: { id: studentId }, select: { batch: true } });
     const test = await db.test.findFirst({
-      where: { id: testId, status: "PUBLISHED", assignments: { some: { studentId } } },
+      where: {
+        id: testId,
+        status: "PUBLISHED",
+        OR: [
+          { assignAll: true },
+          ...(me?.batch ? [{ assignBatches: { has: me.batch } }] : []),
+          { assignments: { some: { studentId } } },
+        ],
+      },
     });
     if (!test) throw new HttpError(404, "Test not found");
     const questions = await getStartQuestions(testId);

@@ -123,10 +123,12 @@ body {
   padding: 44px 52px;
   display: flex;
   flex-direction: column;
-  justify-content: center;
+  justify-content: flex-start;
   overflow-y: auto;
   visibility: hidden;
 }
+.auth__pane > :first-child { margin-top: auto; }
+.auth__pane > :last-child { margin-bottom: auto; }
 .auth__pane--student { left: 0; }
 .auth__pane--admin { right: 0; }
 .auth__pane.is-on {
@@ -136,26 +138,30 @@ body {
 .auth__tabs { display: none; }
 
 @media (min-width: 768px) {
-  .auth { min-height: 520px; height: clamp(520px, calc(100dvh - 180px), 650px); }
+  .auth { min-height: 560px; height: clamp(560px, calc(100dvh - 130px), 680px); }
   .auth-stage { min-height: 100dvh; overflow-y: auto; }
-  .auth__pane { overflow-y: auto; padding: 28px 32px; }
+  .auth__pane { overflow-y: auto; padding: 24px 30px; }
 }
 @media (min-width: 1024px) {
-  .auth__pane { padding: 32px 48px; }
+  .auth__pane { padding: 28px 42px; }
 }
 @media (max-width: 767px) {
+  .auth { border-radius: 22px; }
   .auth__band { display: none; }
   .auth__tabs { display: grid; }
   .auth__pane {
     position: static;
     width: auto;
-    padding: 28px 22px 32px;
+    padding: 20px 18px 24px;
     display: none;
     visibility: visible;
     opacity: 1 !important;
     transform: none !important;
   }
   .auth__pane.is-on { display: flex; }
+}
+@media (min-width: 440px) and (max-width: 767px) {
+  .auth__pane { padding: 26px 24px 30px; }
 }
 
 /* ------------------------------ Landing page ------------------------------ */
