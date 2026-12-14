@@ -20,7 +20,7 @@ export function AppShell({ name, children }: { name: string; children: ReactNode
 
 export function EmptyState({ title, text }: { title: string; text: string }) {
   return (
-    <div className="rounded-2xl border border-dashed border-slate-300 bg-surface px-6 py-14 text-center">
+    <div className="rounded-2xl border border-dashed border-orange-200 bg-surface px-6 py-14 text-center">
       <p className="font-medium text-slate-900">{title}</p>
       <p className="mx-auto mt-1 max-w-sm text-sm text-slate-500">{text}</p>
     </div>

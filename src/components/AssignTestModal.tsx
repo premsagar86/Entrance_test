@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { BookOpen, Plus, Send, Users, X } from "lucide-react";
 import { api, errorMessage, peekApi } from "@/lib/client-api";
+import { formatYearLabel } from "@/lib/academic-years";
 import { notifyLiveUpdate } from "@/lib/live-updates";
 import { DURATION_PRESETS, type TestSettingsValues, validateTestSettings } from "@/lib/test-form";
 import { Badge, Button, Select, fromLocalInput } from "@/components/admin";
@@ -27,6 +28,7 @@ interface AssignTestProps {
   onClose: () => void;
   studentIds: string[];
   batchLabel?: string;
+  yearFilter?: number | null;
   summaryLabel: string;
   onAssigned?: () => void;
 }
@@ -43,7 +45,7 @@ export function AssignTestModal(props: AssignTestProps) {
   );
 }
 
-function AssignTestModalBody({ onClose, studentIds, batchLabel, summaryLabel, onAssigned }: AssignTestProps) {
+function AssignTestModalBody({ onClose, studentIds, batchLabel, yearFilter, summaryLabel, onAssigned }: AssignTestProps) {
   const router = useRouter();
   const toast = useToast();
   const cached = peekApi<{ items: SimpleTestOption[] }>("/api/admin/tests")?.data.items ?? [];
@@ -54,8 +56,9 @@ function AssignTestModalBody({ onClose, studentIds, batchLabel, summaryLabel, on
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  const groupPrefix = [yearFilter ? formatYearLabel(yearFilter) : null, batchLabel].filter(Boolean).join(" · ");
   const [f, setF] = useState<TestSettingsValues>(() => ({
-    title: batchLabel ? `${batchLabel} Assessment` : studentIds.length === 1 ? "Individual Assessment" : "Selected Students Assessment",
+    title: groupPrefix ? `${groupPrefix} Assessment` : studentIds.length === 1 ? "Individual Assessment" : "Selected Students Assessment",
     durationMin: String(DURATION_PRESETS[2]),
     negativeMarking: "0",
     startAt: "",
@@ -84,13 +87,22 @@ function AssignTestModalBody({ onClose, studentIds, batchLabel, summaryLabel, on
 
   const pickedTest = tests.find((t) => t.id === selectedTestId);
 
+  const hasTarget = studentIds.length > 0 || Boolean(batchLabel) || Boolean(yearFilter);
+  const buildAssignPayload = () => {
+    if (studentIds.length > 0) return { studentIds };
+    if (batchLabel && yearFilter) return { batch: batchLabel, year: yearFilter };
+    if (batchLabel) return { batch: batchLabel };
+    if (yearFilter) return { year: yearFilter };
+    return null;
+  };
+
   async function assignExisting(publishNow: boolean) {
     if (!selectedTestId) return setError("Please choose a test.");
-    if (studentIds.length === 0 && !batchLabel) return setError("No students selected.");
+    const assignPayload = buildAssignPayload();
+    if (!assignPayload) return setError("No students selected.");
 
     setBusy(true);
     setError("");
-    const assignPayload = studentIds.length > 0 ? { studentIds } : { batch: batchLabel };
     const res = await api<{ assigned: number; matched: number }>(
       "POST",
       `/api/admin/tests/${selectedTestId}/assign`,
@@ -132,7 +144,8 @@ function AssignTestModalBody({ onClose, studentIds, batchLabel, summaryLabel, on
     const v = validateTestSettings(f);
     setErrors(v);
     if (Object.keys(v).length) return;
-    if (studentIds.length === 0 && !batchLabel) return setError("No students selected.");
+    const assignPayload = buildAssignPayload();
+    if (!assignPayload || !hasTarget) return setError("No students selected.");
 
     setBusy(true);
     setError("");
@@ -151,7 +164,6 @@ function AssignTestModalBody({ onClose, studentIds, batchLabel, summaryLabel, on
       return setError(errorMessage(created));
     }
 
-    const assignPayload = studentIds.length > 0 ? { studentIds } : { batch: batchLabel };
     await api("POST", `/api/admin/tests/${created.data.id}/assign`, assignPayload);
     setBusy(false);
     notifyLiveUpdate("tests", created.data.id);

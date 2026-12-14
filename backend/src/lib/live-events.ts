@@ -11,6 +11,7 @@ export interface LiveEventPayload {
 
 interface Subscriber {
   studentId: string;
+  adminId?: string;
   res: Response;
   cleanup: () => void;
 }
@@ -21,13 +22,20 @@ const HEARTBEAT_MS = 20_000;
 let nextEventId = 1;
 const subscribers = new Set<Subscriber>();
 
-/** Checks whether a live event is relevant to a given subscriber. */
-export function matchesSubscriber(subStudentId: string, targetStudentId?: string): boolean {
-  return !targetStudentId || subStudentId === targetStudentId;
+/** Checks whether a live event is relevant to a given subscriber (student + tenant scoped). */
+export function matchesSubscriber(
+  subStudentId: string,
+  targetStudentId?: string,
+  subAdminId?: string,
+  targetAdminId?: string,
+): boolean {
+  if (targetStudentId && subStudentId !== targetStudentId) return false;
+  if (targetAdminId && subAdminId !== targetAdminId) return false;
+  return true;
 }
 
 /** Subscribes an authenticated student to real-time SSE notifications (`tests` / `results`). */
-export function subscribeStudentStream(studentId: string, req: Request, res: Response) {
+export function subscribeStudentStream(studentId: string, req: Request, res: Response, adminId?: string) {
   // Prune oldest sockets for this student if they have too many open streams.
   const owned = [...subscribers].filter((s) => s.studentId === studentId);
   while (owned.length >= MAX_CONNS_PER_STUDENT) {
@@ -66,15 +74,15 @@ export function subscribeStudentStream(studentId: string, req: Request, res: Res
     }
   };
 
-  const sub: Subscriber = { studentId, res, cleanup };
+  const sub: Subscriber = { studentId, adminId, res, cleanup };
   subscribers.add(sub);
 
   req.on("close", cleanup);
   res.on("close", cleanup);
 }
 
-/** Broadcasts an immediate update event (< 10ms) to connected student streams. */
-export function emitStudentEvent(kind: LiveEventKind, opts?: { testId?: string; studentId?: string }) {
+/** Broadcasts an immediate update event (< 10ms) to connected student streams within the target tenant. */
+export function emitStudentEvent(kind: LiveEventKind, opts?: { testId?: string; studentId?: string; adminId?: string }) {
   if (subscribers.size === 0) return;
   const payload: LiveEventPayload = {
     id: nextEventId++,
@@ -84,7 +92,7 @@ export function emitStudentEvent(kind: LiveEventKind, opts?: { testId?: string; 
   };
   const frame = `id: ${payload.id}\nevent: update\ndata: ${JSON.stringify(payload)}\n\n`;
   for (const sub of [...subscribers]) {
-    if (!matchesSubscriber(sub.studentId, opts?.studentId)) continue;
+    if (!matchesSubscriber(sub.studentId, opts?.studentId, sub.adminId, opts?.adminId)) continue;
     try {
       sub.res.write(frame);
     } catch {

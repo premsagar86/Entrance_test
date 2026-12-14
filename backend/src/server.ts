@@ -10,6 +10,7 @@ import { studentRouter } from "./routes/student.js";
 import { adminCoreRouter } from "./routes/admin-core.js";
 import { adminTestsRouter } from "./routes/admin-tests.js";
 import { adminDocumentsRouter } from "./routes/admin-documents.js";
+import { superAdminRouter } from "./routes/super-admin.js";
 
 const app = express();
 app.disable("x-powered-by");
@@ -50,6 +51,7 @@ app.use("/api/student", studentRouter);
 app.use("/api/admin", adminCoreRouter);
 app.use("/api/admin", adminTestsRouter);
 app.use("/api/admin/documents", adminDocumentsRouter);
+app.use("/api/super-admin", superAdminRouter);
 
 app.use("/api", (_req, res) => res.status(404).json({ error: "Not found" }));
 

@@ -315,7 +315,7 @@ export default function ResultsPage() {
                         initial={{ scaleY: 0 }}
                         animate={{ scaleY: 1 }}
                         transition={{ ...SPRING_SOFT, delay: i * 0.03 }}
-                        className="w-full origin-bottom rounded-t bg-gradient-to-t from-brand-600 to-cyan-400 transition-[filter] hover:brightness-110"
+                        className="w-full origin-bottom rounded-t bg-gradient-to-t from-brand-600 to-amber-400 transition-[filter] hover:brightness-110"
                         title={`${n} student${n === 1 ? "" : "s"} (${i * 10}–${i * 10 + 10}%)`}
                         style={{ height: `${(n / maxBucket) * 100}%`, minHeight: n ? 4 : 0 }}
                       />

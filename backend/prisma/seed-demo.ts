@@ -13,17 +13,29 @@ async function main() {
   if (!pepper) throw new Error("DOB_PEPPER is not set");
   const dobHash = createHmac("sha256", pepper).update("dob:2005-01-15").digest("hex"); // same scheme as src/lib/crypto.ts
 
+  const admin =
+    (await db.admin.findFirst({ where: { role: "ADMIN" }, orderBy: { createdAt: "asc" } })) ??
+    (await db.admin.create({
+      data: {
+        email: "demo-admin@example.com",
+        phone: "1234567890",
+        name: "Demo Admin",
+        college: "Demo College",
+        inviteCode: "DEMO0001",
+      },
+    }));
+
   const student = await db.student.upsert({
     where: { email: "demo@example.com" },
     update: { dobHash },
-    create: { email: "demo@example.com", name: "Demo Student", rollNo: "DEMO001", dobHash, batch: "Demo" },
+    create: { adminId: admin.id, email: "demo@example.com", name: "Demo Student", rollNo: "DEMO001", dobHash, batch: "Demo" },
   });
 
   const existing = await db.test.findFirst({ where: { title: "Demo aptitude test" } });
   const test =
     existing ??
     (await db.test.create({
-      data: { title: "Demo aptitude test", durationMin: 10, status: "PUBLISHED", totalMarks: 5, showAnswers: true },
+      data: { adminId: admin.id, title: "Demo aptitude test", durationMin: 10, status: "PUBLISHED", totalMarks: 5, showAnswers: true },
     }));
 
   if (!existing) {

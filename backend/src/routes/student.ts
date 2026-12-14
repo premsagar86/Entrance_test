@@ -74,7 +74,8 @@ studentRouter.get(
   "/stream",
   route(async (req, res) => {
     const { userId: studentId } = await requireStudent(req);
-    subscribeStudentStream(studentId, req, res);
+    const me = await db.student.findUnique({ where: { id: studentId }, select: { adminId: true } });
+    subscribeStudentStream(studentId, req, res, me?.adminId);
   }),
 );
 
@@ -84,13 +85,16 @@ studentRouter.get(
     const { userId: studentId } = await requireStudent(req);
     const now = Date.now();
 
-    const me = await db.student.findUnique({ where: { id: studentId }, select: { batch: true } });
+    const me = await db.student.findUnique({ where: { id: studentId }, select: { adminId: true, year: true, batch: true } });
+    if (!me) return res.status(401).json({ error: "Unauthorized" });
+    const yearScope = me.year != null ? [{ assignYear: null }, { assignYear: me.year }] : [{ assignYear: null }];
     const tests = await db.test.findMany({
       where: {
+        adminId: me.adminId,
         status: "PUBLISHED",
         OR: [
-          { assignAll: true },
-          ...(me?.batch ? [{ assignBatches: { has: me.batch } }] : []),
+          { assignAll: true, OR: yearScope },
+          ...(me.batch ? [{ assignBatches: { has: me.batch }, OR: yearScope }] : []),
           { assignments: { some: { studentId } } },
         ],
       },
@@ -175,14 +179,17 @@ studentRouter.post(
       throw new HttpError(429, "Too many requests. Please wait a moment.");
     }
 
-    const me = await db.student.findUnique({ where: { id: studentId }, select: { batch: true } });
+    const me = await db.student.findUnique({ where: { id: studentId }, select: { adminId: true, year: true, batch: true } });
+    if (!me) throw new HttpError(401, "Unauthorized");
+    const yearScope = me.year != null ? [{ assignYear: null }, { assignYear: me.year }] : [{ assignYear: null }];
     const test = await db.test.findFirst({
       where: {
         id: testId,
+        adminId: me.adminId,
         status: "PUBLISHED",
         OR: [
-          { assignAll: true },
-          ...(me?.batch ? [{ assignBatches: { has: me.batch } }] : []),
+          { assignAll: true, OR: yearScope },
+          ...(me.batch ? [{ assignBatches: { has: me.batch }, OR: yearScope }] : []),
           { assignments: { some: { studentId } } },
         ],
       },

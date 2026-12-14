@@ -9,6 +9,7 @@ import { audit } from "../lib/audit.js";
 import { deleteStored, saveFile } from "../lib/storage.js";
 import { MAX_UPLOAD_BYTES, MIME, UploadError, validateUpload } from "../lib/upload/validate.js";
 import { ParseError, parseDocument } from "../lib/parsers/index.js";
+import { requireOwnedDocument } from "../lib/admin-scope.js";
 
 export const adminDocumentsRouter = Router();
 
@@ -19,8 +20,9 @@ const patchSchema = z.strictObject({ filename: z.string().min(1).max(150) });
 adminDocumentsRouter.get(
   "/",
   route(async (req, res) => {
-    await requireAdmin(req);
+    const admin = await requireAdmin(req);
     const items = await db.document.findMany({
+      where: { uploadedBy: admin.userId },
       orderBy: { createdAt: "desc" },
       take: 100,
       select: { id: true, filename: true, status: true, createdAt: true, tests: { select: { id: true, status: true, _count: { select: { questions: true } } } } },
@@ -82,7 +84,7 @@ adminDocumentsRouter.post(
       const title = filename.replace(/\.[^.]+$/, "").slice(0, 200) || "Untitled test";
       const test = await db.$transaction(async (tx) => {
         const t = await tx.test.create({
-          data: { title, durationMin: 60, documentId: doc.id },
+          data: { adminId: adminUserId, title, durationMin: 60, documentId: doc.id },
           select: { id: true },
         });
         await tx.question.createMany({
@@ -118,10 +120,10 @@ adminDocumentsRouter.post(
 adminDocumentsRouter.get(
   "/:id",
   route(async (req, res) => {
-    await requireAdmin(req);
+    const admin = await requireAdmin(req);
     const id = parseParam(idSchema, req.params.id);
-    const doc = await db.document.findUnique({
-      where: { id },
+    const doc = await db.document.findFirst({
+      where: { id, uploadedBy: admin.userId },
       select: {
         id: true,
         filename: true,
@@ -141,13 +143,9 @@ adminDocumentsRouter.patch(
     const admin = await requireAdmin(req);
     const id = parseParam(idSchema, req.params.id);
     const b = parseJson(req, patchSchema);
+    await requireOwnedDocument(id, admin.userId);
     const filename = b.filename.replace(/[^\w.\- ()]/g, "_").slice(0, 150) || "document";
-    try {
-      await db.document.update({ where: { id }, data: { filename } });
-    } catch (e) {
-      if ((e as { code?: string }).code === "P2025") return res.status(404).json({ error: "Not found" });
-      throw e;
-    }
+    await db.document.update({ where: { id }, data: { filename } });
     await audit(`admin:${admin.userId}`, "document.update", { id });
     return res.json({ ok: true });
   }),
@@ -159,8 +157,7 @@ adminDocumentsRouter.delete(
     assertSameOrigin(req);
     const admin = await requireAdmin(req);
     const id = parseParam(idSchema, req.params.id);
-    const doc = await db.document.findUnique({ where: { id }, select: { id: true, path: true } });
-    if (!doc) return res.status(404).json({ error: "Not found" });
+    const doc = await requireOwnedDocument(id, admin.userId);
     await db.$transaction(async (tx) => {
       await tx.test.updateMany({ where: { documentId: id }, data: { documentId: null } });
       await tx.document.delete({ where: { id } });

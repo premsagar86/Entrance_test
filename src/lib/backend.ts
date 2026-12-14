@@ -2,9 +2,11 @@ import { cookies } from "next/headers";
 import { normalizeBackendUrl } from "./backend-url.mjs";
 
 export interface ViewerProfile {
-  role: "ADMIN" | "STUDENT";
+  role: "ADMIN" | "SUPER_ADMIN" | "STUDENT";
   name: string;
   email: string;
+  college?: string;
+  inviteCode?: string;
   rollNo?: string | null;
   batch?: string | null;
 }

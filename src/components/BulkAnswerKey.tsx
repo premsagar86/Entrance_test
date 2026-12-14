@@ -60,7 +60,7 @@ export function BulkAnswerKey({ testId, questions, onDone }: { testId: string; q
     <div className="mb-4 rounded-xl border border-brand-200 bg-gradient-to-r from-brand-50/60 to-white">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left">
         <span className="flex items-center gap-3">
-          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-brand-600 to-cyan-500 text-white shadow-sm">
+          <span className="flex h-9 w-9 items-center justify-center rounded-lg bg-gradient-to-br from-brand-600 to-amber-500 text-white shadow-sm">
             <KeyRound className="h-4 w-4" />
           </span>
           <span>

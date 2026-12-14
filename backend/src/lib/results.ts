@@ -62,9 +62,9 @@ export function formatCsvResultStatus(r: Pick<ResultRow, "status" | "termination
 }
 
 /** Loads everything the results screen and the CSV export need, with competition ranking by score. */
-export async function loadTestResults(testId: string): Promise<TestResults | null> {
-  const test = await db.test.findUnique({
-    where: { id: testId },
+export async function loadTestResults(testId: string, adminId?: string): Promise<TestResults | null> {
+  const test = await db.test.findFirst({
+    where: { id: testId, ...(adminId ? { adminId } : {}) },
     include: { questions: { orderBy: { order: "asc" }, select: { id: true, text: true, marks: true, order: true } } },
   });
   if (!test) return null;
@@ -81,10 +81,25 @@ export async function loadTestResults(testId: string): Promise<TestResults | nul
     db.answer.groupBy({ by: ["attemptId", "isCorrect"], where: { attempt: { testId } }, _count: { _all: true } }),
     db.answer.groupBy({ by: ["questionId", "isCorrect"], where: { attempt: { testId, status: { not: "IN_PROGRESS" } } }, _count: { _all: true } }),
     test.assignAll
-      ? db.student.findMany({ select: { id: true, name: true, email: true, rollNo: true, batch: true } })
+      ? db.student.findMany({
+          where: {
+            adminId: test.adminId,
+            ...(test.assignYear != null ? { OR: [{ year: test.assignYear }, { assignments: { some: { testId } } }] } : {}),
+          },
+          select: { id: true, name: true, email: true, rollNo: true, batch: true },
+        })
       : test.assignBatches.length > 0
         ? db.student.findMany({
-            where: { OR: [{ batch: { in: test.assignBatches } }, { assignments: { some: { testId } } }] },
+            where: {
+              adminId: test.adminId,
+              OR: [
+                {
+                  batch: { in: test.assignBatches },
+                  ...(test.assignYear != null ? { year: test.assignYear } : {}),
+                },
+                { assignments: { some: { testId } } },
+              ],
+            },
             select: { id: true, name: true, email: true, rollNo: true, batch: true },
           })
         : Promise.resolve(null),

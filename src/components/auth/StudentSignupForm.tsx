@@ -5,9 +5,17 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Hash, Mail, User } from "lucide-react";
 import { motion } from "motion/react";
 import { api, postJson } from "@/lib/client-api";
+import { ACADEMIC_YEARS } from "@/lib/academic-years";
 import { SPRING_UI } from "@/components/motion";
 import { ErrorText, SubmitButton } from "@/components/ui";
 import { FloatField } from "@/components/auth/FloatField";
+
+interface CollegeOption {
+  id: string;
+  college: string;
+  inviteCode: string;
+  adminName: string;
+}
 
 const stg = (i: number) => ({ "--i": i }) as CSSProperties;
 const DEFAULT_BATCHES = [
@@ -28,9 +36,14 @@ const DEFAULT_BATCHES = [
 
 export function StudentSignupForm({ onSwitchToSignIn }: { onSwitchToSignIn: () => void }) {
   const router = useRouter();
+  const [colleges, setColleges] = useState<CollegeOption[]>([]);
+  const [collegesLoaded, setCollegesLoaded] = useState(false);
+  const [selectedAdminId, setSelectedAdminId] = useState("");
+  const [urlCode, setUrlCode] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [rollNo, setRollNo] = useState("");
+  const [selectedYear, setSelectedYear] = useState("");
   const [batches, setBatches] = useState<string[]>(DEFAULT_BATCHES);
   const [selectedBatch, setSelectedBatch] = useState("");
   const [error, setError] = useState("");
@@ -38,15 +51,42 @@ export function StudentSignupForm({ onSwitchToSignIn }: { onSwitchToSignIn: () =
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
+    const code = new URLSearchParams(window.location.search).get("code")?.trim() ?? "";
     let active = true;
-    api<{ items: string[] }>("GET", "/api/auth/batches").then((res) => {
+    api<{ items: CollegeOption[] }>("GET", "/api/auth/colleges").then((res) => {
+      if (!active) return;
+      if (code) setUrlCode(code);
+      setCollegesLoaded(true);
+      if (!res.ok) return;
+      const list = res.data.items;
+      setColleges(list);
+      if (code) {
+        const match = list.find((c) => c.inviteCode.toUpperCase() === code.toUpperCase());
+        if (match) {
+          setSelectedAdminId(match.id);
+          return;
+        }
+      }
+      if (list.length === 1) {
+        setSelectedAdminId(list[0].id);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const qs = selectedAdminId ? `?adminId=${encodeURIComponent(selectedAdminId)}` : urlCode ? `?code=${encodeURIComponent(urlCode)}` : "";
+    api<{ items: string[] }>("GET", `/api/auth/batches${qs}`).then((res) => {
       if (!active) return;
       if (res.ok && res.data.items.length > 0) setBatches(res.data.items);
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [selectedAdminId, urlCode]);
 
   const fail = (msg: string) => {
     setError(msg);
@@ -56,8 +96,10 @@ export function StudentSignupForm({ onSwitchToSignIn }: { onSwitchToSignIn: () =
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
+    if (colleges.length > 1 && !selectedAdminId) return fail("Please select your college.");
     if (!name.trim()) return fail("Please enter your full name.");
     if (!rollNo.trim()) return fail("Please enter your roll number.");
+    if (!selectedYear) return fail("Please select your year.");
     if (!selectedBatch.trim()) return fail("Please select your batch.");
 
     setBusy(true);
@@ -65,7 +107,9 @@ export function StudentSignupForm({ onSwitchToSignIn }: { onSwitchToSignIn: () =
       name: name.trim(),
       email: email.trim(),
       rollNo: rollNo.trim(),
+      year: Number(selectedYear),
       batch: selectedBatch.trim(),
+      ...(selectedAdminId ? { adminId: selectedAdminId } : urlCode ? { inviteCode: urlCode } : {}),
     });
     setBusy(false);
 
@@ -84,8 +128,38 @@ export function StudentSignupForm({ onSwitchToSignIn }: { onSwitchToSignIn: () =
   }
 
   return (
-    <form onSubmit={onSubmit} className="min-w-0 space-y-3.5">
-      <div className="stg" style={stg(0)}>
+    <form onSubmit={onSubmit} className="min-w-0 space-y-3">
+      {(colleges.length > 1 || (collegesLoaded && colleges.length === 1)) && (
+        <div className="stg" style={stg(0)}>
+          <label className="relative block pt-4">
+            <span className="pointer-events-none absolute left-0 top-0 font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+              College / Institute
+            </span>
+            <select
+              required
+              value={selectedAdminId}
+              onChange={(e) => {
+                setSelectedAdminId(e.target.value);
+                setSelectedBatch("");
+              }}
+              aria-label="College or Institute"
+              className="h-9 w-full appearance-none border-b border-slate-300 bg-transparent pr-8 text-[14px] text-slate-900 outline-none transition-colors focus:border-brand-600 sm:text-[15px]"
+            >
+              <option value="" disabled>
+                Select your college...
+              </option>
+              {colleges.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.college}
+                </option>
+              ))}
+            </select>
+            <ChevronDown className="pointer-events-none absolute bottom-2.5 right-0 h-4 w-4 text-slate-400" />
+          </label>
+        </div>
+      )}
+
+      <div className="stg" style={stg(1)}>
         <FloatField
           label="Full name"
           icon={User}
@@ -98,7 +172,7 @@ export function StudentSignupForm({ onSwitchToSignIn }: { onSwitchToSignIn: () =
         />
       </div>
 
-      <div className="stg" style={stg(1)}>
+      <div className="stg" style={stg(2)}>
         <FloatField
           label="Email"
           icon={Mail}
@@ -111,7 +185,7 @@ export function StudentSignupForm({ onSwitchToSignIn }: { onSwitchToSignIn: () =
         />
       </div>
 
-      <div className="stg" style={stg(2)}>
+      <div className="stg" style={stg(3)}>
         <FloatField
           label="Roll number"
           icon={Hash}
@@ -119,16 +193,39 @@ export function StudentSignupForm({ onSwitchToSignIn }: { onSwitchToSignIn: () =
           autoComplete="off"
           maxLength={40}
           required
-          hint="Your roll number acts as your password to sign in."
+          hint="Used as your login password."
           value={rollNo}
           onChange={(e) => setRollNo(e.target.value)}
         />
       </div>
 
-      <div className="stg" style={stg(3)}>
-        <label className="relative block pt-4">
-          <span className="pointer-events-none absolute left-0 top-0 font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-            Batch
+      <div className="stg grid gap-3 sm:grid-cols-2" style={stg(4)}>
+        <label className="relative block pt-5">
+          <span className="pointer-events-none absolute left-0 top-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            Year
+          </span>
+          <select
+            required
+            value={selectedYear}
+            onChange={(e) => setSelectedYear(e.target.value)}
+            aria-label="Year"
+            className="h-10 w-full appearance-none border-b border-slate-300 bg-transparent pr-8 text-[15px] text-slate-900 outline-none transition-colors focus:border-brand-600"
+          >
+            <option value="" disabled>
+              Select year...
+            </option>
+            {ACADEMIC_YEARS.map((y) => (
+              <option key={y.value} value={y.value}>
+                {y.label}
+              </option>
+            ))}
+          </select>
+          <ChevronDown className="pointer-events-none absolute bottom-3 right-0 h-4 w-4 text-slate-400" />
+        </label>
+
+        <label className="relative block pt-5">
+          <span className="pointer-events-none absolute left-0 top-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            Batch / Section
           </span>
           <select
             required
@@ -138,7 +235,7 @@ export function StudentSignupForm({ onSwitchToSignIn }: { onSwitchToSignIn: () =
             className="h-10 w-full appearance-none border-b border-slate-300 bg-transparent pr-8 text-[15px] text-slate-900 outline-none transition-colors focus:border-brand-600"
           >
             <option value="" disabled>
-              Select your batch...
+              Select section...
             </option>
             {batches.map((b) => (
               <option key={b} value={b}>
@@ -156,11 +253,11 @@ export function StudentSignupForm({ onSwitchToSignIn }: { onSwitchToSignIn: () =
         </motion.div>
       )}
 
-      <div className="stg pt-1" style={stg(4)}>
+      <div className="stg pt-1" style={stg(5)}>
         <SubmitButton busy={busy}>Create student account</SubmitButton>
       </div>
 
-      <p className="stg text-center text-xs text-slate-500" style={stg(5)}>
+      <p className="stg text-center text-xs text-slate-500" style={stg(6)}>
         Already registered?{" "}
         <button type="button" onClick={onSwitchToSignIn} className="font-semibold text-brand-600 hover:underline">
           Sign in instead

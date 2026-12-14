@@ -5,18 +5,21 @@ import { env } from "../lib/env.js";
 import { HttpError, assertSameOrigin, requireAdmin } from "../lib/auth.js";
 import { parseJson, parseParam, readBodyText, route } from "../lib/http.js";
 import { audit } from "../lib/audit.js";
-import { MISSING_DOB_HASH, hashDob, normalizeDob, parseImportDob } from "../lib/crypto.js";
+import { MISSING_DOB_HASH, hashDob, hashPassword, normalizeDob, parseImportDob } from "../lib/crypto.js";
 import { MAX_IMPORT_BYTES, parseStudentImportCsv } from "../lib/student-import.js";
 import { PASS_PERCENT } from "../lib/results.js";
 import { emitStudentEvent } from "../lib/live-events.js";
 import { invalidateBatchesCache, mergePresetBatches } from "../lib/batch-cache.js";
+import { requireOwnedAttempt, requireOwnedStudent } from "../lib/admin-scope.js";
 import { csvCell } from "../lib/csv.js";
 import { normalizePerformanceBand } from "../lib/performance-bands.js";
+import { formatAcademicYear, parseYearFilter } from "../lib/year.js";
 import {
   loadStudentPerformanceDetail,
   normalizeStudentSort,
   queryAllFilteredStudentRows,
   queryStudentPerformancePage,
+  queryStudentSectionsHierarchy,
 } from "../lib/student-performance.js";
 
 export const adminCoreRouter = Router();
@@ -28,6 +31,7 @@ const studentCreateSchema = z.strictObject({
   name: z.string().min(1).max(120),
   rollNo: z.string().min(1).max(40).optional(),
   dob: z.string().max(10),
+  year: z.coerce.number().int().min(1).max(4).optional(),
   batch: z.string().max(60).optional(),
 });
 
@@ -35,6 +39,7 @@ const studentPatchSchema = z.strictObject({
   email: z.email().max(254).optional(),
   name: z.string().min(1).max(120).optional(),
   rollNo: z.string().min(1).max(40).nullable().optional(),
+  year: z.coerce.number().int().min(1).max(4).nullable().optional(),
   batch: z.string().max(60).nullable().optional(),
   dob: z.string().max(10).nullable().optional(),
 });
@@ -45,7 +50,8 @@ const dayKey = (d: Date) => d.toISOString().slice(0, 10);
 adminCoreRouter.get(
   "/overview",
   route(async (req, res) => {
-    await requireAdmin(req);
+    const admin = await requireAdmin(req);
+    const adminId = admin.userId;
     const now = new Date();
     const since = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - (DAYS - 1)));
     const days = Array.from({ length: DAYS }, (_, i) => {
@@ -57,10 +63,10 @@ adminCoreRouter.get(
     const [kpiRows, scoreBuckets, dailyRows, live, upcoming] = await Promise.all([
       db.$queryRaw<{ students: number; tests: number; published: number; attempts: number }[]>`
         SELECT
-          (SELECT count(*)::int FROM students) AS students,
-          (SELECT count(*)::int FROM tests) AS tests,
-          (SELECT count(*)::int FROM tests WHERE status = 'PUBLISHED') AS published,
-          (SELECT count(*)::int FROM attempts WHERE status <> 'IN_PROGRESS') AS attempts`,
+          (SELECT count(*)::int FROM students WHERE admin_id = ${adminId}) AS students,
+          (SELECT count(*)::int FROM tests WHERE admin_id = ${adminId}) AS tests,
+          (SELECT count(*)::int FROM tests WHERE admin_id = ${adminId} AND status = 'PUBLISHED') AS published,
+          (SELECT count(*)::int FROM attempts a JOIN tests t ON t.id = a.test_id WHERE t.admin_id = ${adminId} AND a.status <> 'IN_PROGRESS') AS attempts`,
       db.$queryRaw<{ bucket: number; cnt: number; passed: number }[]>`
         SELECT
           LEAST(9, GREATEST(0, FLOOR(LEAST(100, GREATEST(0, (a.score::float / t.total_marks) * 100)) / 10)))::int AS bucket,
@@ -68,24 +74,28 @@ adminCoreRouter.get(
           SUM(CASE WHEN LEAST(100, GREATEST(0, (a.score::float / t.total_marks) * 100)) >= ${PASS_PERCENT} THEN 1 ELSE 0 END)::int AS passed
         FROM attempts a
         JOIN tests t ON t.id = a.test_id
-        WHERE a.status <> 'IN_PROGRESS' AND a.score IS NOT NULL AND t.total_marks > 0
+        WHERE t.admin_id = ${adminId} AND a.status <> 'IN_PROGRESS' AND a.score IS NOT NULL AND t.total_marks > 0
         GROUP BY 1`,
       db.$queryRaw<{ kind: string; day: string; cnt: number }[]>`
-        SELECT 'attempts' AS kind, to_char(started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, count(*)::int AS cnt FROM attempts WHERE started_at >= ${since} GROUP BY 2
+        SELECT 'attempts' AS kind, to_char(a.started_at AT TIME ZONE 'UTC', 'YYYY-MM-DD') AS day, count(*)::int AS cnt
+          FROM attempts a JOIN tests t ON t.id = a.test_id WHERE t.admin_id = ${adminId} AND a.started_at >= ${since} GROUP BY 2
         UNION ALL
-        SELECT 'students', to_char("createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD'), count(*)::int FROM students WHERE "createdAt" >= ${since} GROUP BY 2
+        SELECT 'students', to_char("createdAt" AT TIME ZONE 'UTC', 'YYYY-MM-DD'), count(*)::int
+          FROM students WHERE admin_id = ${adminId} AND "createdAt" >= ${since} GROUP BY 2
         UNION ALL
-        SELECT 'tests', to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'), count(*)::int FROM tests WHERE created_at >= ${since} GROUP BY 2
+        SELECT 'tests', to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'), count(*)::int
+          FROM tests WHERE admin_id = ${adminId} AND created_at >= ${since} GROUP BY 2
         UNION ALL
-        SELECT 'published', to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'), count(*)::int FROM tests WHERE created_at >= ${since} AND status = 'PUBLISHED' GROUP BY 2`,
+        SELECT 'published', to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD'), count(*)::int
+          FROM tests WHERE admin_id = ${adminId} AND created_at >= ${since} AND status = 'PUBLISHED' GROUP BY 2`,
       db.test.findMany({
-        where: { status: "PUBLISHED", startAt: { lte: now }, OR: [{ endAt: null }, { endAt: { gt: now } }] },
+        where: { adminId, status: "PUBLISHED", startAt: { lte: now }, OR: [{ endAt: null }, { endAt: { gt: now } }] },
         orderBy: { startAt: "desc" },
         take: 5,
         select: { id: true, title: true, endAt: true, _count: { select: { assignments: true, attempts: { where: { status: "IN_PROGRESS" } } } } },
       }),
       db.test.findMany({
-        where: { status: "PUBLISHED", startAt: { gt: now } },
+        where: { adminId, status: "PUBLISHED", startAt: { gt: now } },
         orderBy: { startAt: "asc" },
         take: 5,
         select: { id: true, title: true, startAt: true, durationMin: true, _count: { select: { assignments: true } } },
@@ -142,10 +152,15 @@ adminCoreRouter.get(
 adminCoreRouter.get(
   "/batches",
   route(async (req, res) => {
-    await requireAdmin(req);
+    const admin = await requireAdmin(req);
     const [groups, total] = await Promise.all([
-      db.student.groupBy({ by: ["batch"], where: { batch: { not: null } }, _count: { _all: true }, orderBy: { batch: "asc" } }),
-      db.student.count(),
+      db.student.groupBy({
+        by: ["batch"],
+        where: { adminId: admin.userId, batch: { not: null } },
+        _count: { _all: true },
+        orderBy: { batch: "asc" },
+      }),
+      db.student.count({ where: { adminId: admin.userId } }),
     ]);
     const counts = new Map<string, number>();
     for (const g of groups) {
@@ -161,20 +176,34 @@ adminCoreRouter.get(
 );
 
 adminCoreRouter.get(
+  "/students/sections",
+  route(async (req, res) => {
+    const admin = await requireAdmin(req);
+    const year = parseYearFilter(req.query.year);
+    const testId = String(req.query.testId ?? "").slice(0, 40).trim();
+    const data = await queryStudentSectionsHierarchy({ adminId: admin.userId, year, testId });
+    return res.json(data);
+  }),
+);
+
+adminCoreRouter.get(
   "/students",
   route(async (req, res) => {
-    await requireAdmin(req);
+    const admin = await requireAdmin(req);
     const page = Math.max(1, Math.min(100_000, Math.floor(Number(req.query.page ?? 1) || 1)));
     const q = String(req.query.q ?? "").slice(0, 100);
+    const year = parseYearFilter(req.query.year);
     const batch = String(req.query.batch ?? "").slice(0, 60).trim();
     const band = normalizePerformanceBand(req.query.band);
     const testId = String(req.query.testId ?? "").slice(0, 40).trim();
     const sort = normalizeStudentSort(req.query.sort);
 
     const data = await queryStudentPerformancePage({
+      adminId: admin.userId,
       page,
       pageSize: 50,
       q,
+      year,
       batch,
       band,
       testId,
@@ -189,13 +218,14 @@ adminCoreRouter.get(
   route(async (req, res) => {
     const admin = await requireAdmin(req);
     const q = String(req.query.q ?? "").slice(0, 100);
+    const year = parseYearFilter(req.query.year);
     const batch = String(req.query.batch ?? "").slice(0, 60).trim();
     const band = normalizePerformanceBand(req.query.band);
     const testId = String(req.query.testId ?? "").slice(0, 40).trim();
     const sort = normalizeStudentSort(req.query.sort);
 
-    const rows = await queryAllFilteredStudentRows({ q, batch, band, testId, sort });
-    const header = ["Name", "Email", "Roll No", "Batch", "Tests Completed", "Avg %", "Best %", "Joined"];
+    const rows = await queryAllFilteredStudentRows({ adminId: admin.userId, q, year, batch, band, testId, sort });
+    const header = ["Name", "Email", "Roll No", "Year", "Batch", "Tests Completed", "Avg %", "Best %", "Joined"];
     const lines = [
       header.join(","),
       ...rows.map((r) =>
@@ -203,6 +233,7 @@ adminCoreRouter.get(
           r.name,
           r.email,
           r.rollNo ?? "",
+          r.year ? formatAcademicYear(r.year) : "",
           r.batch ?? "",
           r.testsCompleted,
           r.avgPct === null ? "" : `${r.avgPct}%`,
@@ -214,10 +245,11 @@ adminCoreRouter.get(
       ),
     ];
 
-    await audit(`admin:${admin.userId}`, "students.export", { batch: batch || "all", band, rows: rows.length });
+    await audit(`admin:${admin.userId}`, "students.export", { year: year ?? "all", batch: batch || "all", band, rows: rows.length });
     const safeBatch = (batch || "all-students").replace(/[^\w\- ]/g, "").trim().replace(/\s+/g, "-").slice(0, 40) || "students";
+    const yearSlug = year === undefined ? "" : `${year}-`;
     res.setHeader("Content-Type", "text/csv; charset=utf-8");
-    res.setHeader("Content-Disposition", `attachment; filename="${safeBatch}-${band}.csv"`);
+    res.setHeader("Content-Disposition", `attachment; filename="${yearSlug}${safeBatch}-${band}.csv"`);
     res.setHeader("Cache-Control", "no-store");
     return res.send("\uFEFF" + lines.join("\r\n"));
   }),
@@ -226,9 +258,9 @@ adminCoreRouter.get(
 adminCoreRouter.get(
   "/students/:id/performance",
   route(async (req, res) => {
-    await requireAdmin(req);
+    const admin = await requireAdmin(req);
     const id = parseParam(idSchema, req.params.id);
-    const detail = await loadStudentPerformanceDetail(id);
+    const detail = await loadStudentPerformanceDetail(id, admin.userId);
     if (!detail) return res.status(404).json({ error: "Not found" });
     return res.json(detail);
   }),
@@ -241,18 +273,23 @@ adminCoreRouter.post(
     const body = parseJson(req, studentCreateSchema);
     const dob = normalizeDob(body.dob);
     if (!dob) return res.status(400).json({ error: "DOB must be YYYY-MM-DD" });
+    const rollNo = body.rollNo?.trim() || null;
+    const passwordHash = rollNo ? await hashPassword(rollNo.toLowerCase()) : null;
     try {
       const s = await db.student.create({
         data: {
+          adminId: admin.userId,
           email: body.email.trim().toLowerCase(),
           name: body.name.trim(),
-          rollNo: body.rollNo?.trim() || null,
+          rollNo,
+          year: body.year ?? null,
           batch: body.batch?.trim() || null,
           dobHash: hashDob(dob, env().DOB_PEPPER),
+          passwordHash,
         },
         select: { id: true },
       });
-      invalidateBatchesCache();
+      invalidateBatchesCache(admin.userId);
       await audit(`admin:${admin.userId}`, "student.create", { id: s.id });
       return res.status(201).json({ id: s.id });
     } catch (e) {
@@ -279,8 +316,23 @@ adminCoreRouter.post(
     }
 
     const { valid, errors } = parsed;
-    const result = valid.length > 0 ? await db.student.createMany({ data: valid, skipDuplicates: true }) : { count: 0 };
-    if (result.count > 0) invalidateBatchesCache();
+    const rowsWithHashes = valid.length > 0
+      ? await Promise.all(
+          valid.map(async (row) => ({
+            ...row,
+            adminId: admin.userId,
+            passwordHash: row.rollNo ? await hashPassword(row.rollNo.trim().toLowerCase()) : null,
+          })),
+        )
+      : [];
+    const result =
+      rowsWithHashes.length > 0
+        ? await db.student.createMany({
+            data: rowsWithHashes,
+            skipDuplicates: true,
+          })
+        : { count: 0 };
+    if (result.count > 0) invalidateBatchesCache(admin.userId);
     await audit(`admin:${admin.userId}`, "student.import", { created: result.count, rejected: errors.length });
     return res.json({
       created: result.count,
@@ -297,17 +349,21 @@ adminCoreRouter.patch(
     const admin = await requireAdmin(req);
     const id = parseParam(idSchema, req.params.id);
     const body = parseJson(req, studentPatchSchema);
-    const existing = await db.student.findUnique({ where: { id }, select: { rollNo: true, dobHash: true, passwordHash: true } });
-    if (!existing) return res.status(404).json({ error: "Not found" });
+    const existing = await requireOwnedStudent(id, admin.userId);
 
-    const { dob, email, name, rollNo, batch } = body;
+    const { dob, email, name, rollNo, year, batch } = body;
     const nextRollNo = rollNo === undefined ? existing.rollNo : rollNo?.trim() || null;
     const data: Record<string, unknown> = {
       ...(email !== undefined && { email: email.trim().toLowerCase() }),
       ...(name !== undefined && { name: name.trim() }),
       ...(rollNo !== undefined && { rollNo: nextRollNo }),
+      ...(year !== undefined && { year }),
       ...(batch !== undefined && { batch: batch?.trim() || null }),
     };
+
+    if (rollNo !== undefined) {
+      data.passwordHash = nextRollNo ? await hashPassword(nextRollNo.toLowerCase()) : null;
+    }
 
     if (dob !== undefined) {
       if (dob === null || !dob.trim()) {
@@ -334,9 +390,9 @@ adminCoreRouter.patch(
       if ((e as { code?: string }).code === "P2002") return res.status(409).json({ error: "Email or roll number already exists" });
       throw e;
     }
-    invalidateBatchesCache();
+    invalidateBatchesCache(admin.userId);
     await audit(`admin:${admin.userId}`, "student.update", { id });
-    emitStudentEvent("profile", { studentId: id });
+    emitStudentEvent("profile", { studentId: id, adminId: admin.userId });
     const { dobHash, ...student } = updated;
     return res.json({ ok: true, student: { ...student, hasDob: dobHash !== MISSING_DOB_HASH } });
   }),
@@ -349,7 +405,7 @@ adminCoreRouter.delete(
     const admin = await requireAdmin(req);
     const id = parseParam(idSchema, req.params.id);
     const deleted = await db.$transaction(async (tx) => {
-      const exists = await tx.student.findUnique({ where: { id }, select: { id: true } });
+      const exists = await tx.student.findFirst({ where: { id, adminId: admin.userId }, select: { id: true } });
       if (!exists) return false;
       await tx.session.updateMany({ where: { userType: "STUDENT", userId: id }, data: { revokedAt: new Date() } });
       await tx.attempt.deleteMany({ where: { studentId: id } });
@@ -357,9 +413,9 @@ adminCoreRouter.delete(
       return true;
     });
     if (!deleted) return res.status(404).json({ error: "Not found" });
-    invalidateBatchesCache();
+    invalidateBatchesCache(admin.userId);
     await audit(`admin:${admin.userId}`, "student.delete", { id });
-    emitStudentEvent("profile", { studentId: id });
+    emitStudentEvent("profile", { studentId: id, adminId: admin.userId });
     return res.json({ ok: true });
   }),
 );
@@ -367,10 +423,10 @@ adminCoreRouter.delete(
 adminCoreRouter.get(
   "/attempts/:id",
   route(async (req, res) => {
-    await requireAdmin(req);
+    const admin = await requireAdmin(req);
     const id = parseParam(idSchema, req.params.id);
-    const attempt = await db.attempt.findUnique({
-      where: { id },
+    const attempt = await db.attempt.findFirst({
+      where: { id, test: { adminId: admin.userId } },
       include: {
         student: { select: { name: true, email: true, rollNo: true, batch: true } },
         test: { select: { title: true } },
@@ -405,8 +461,7 @@ adminCoreRouter.delete(
     assertSameOrigin(req);
     const admin = await requireAdmin(req);
     const id = parseParam(idSchema, req.params.id);
-    const attempt = await db.attempt.findUnique({ where: { id }, select: { testId: true, studentId: true, status: true, score: true } });
-    if (!attempt) return res.status(404).json({ error: "Not found" });
+    const attempt = await requireOwnedAttempt(id, admin.userId);
     await db.attempt.delete({ where: { id } });
     await audit(`admin:${admin.userId}`, "attempt.delete", {
       attemptId: id,
@@ -415,8 +470,8 @@ adminCoreRouter.delete(
       previousStatus: attempt.status,
       previousScore: attempt.score,
     });
-    emitStudentEvent("tests", { testId: attempt.testId, studentId: attempt.studentId });
-    emitStudentEvent("results", { testId: attempt.testId, studentId: attempt.studentId });
+    emitStudentEvent("tests", { testId: attempt.testId, studentId: attempt.studentId, adminId: admin.userId });
+    emitStudentEvent("results", { testId: attempt.testId, studentId: attempt.studentId, adminId: admin.userId });
     return res.json({ ok: true });
   }),
 );
@@ -427,8 +482,7 @@ adminCoreRouter.post(
     assertSameOrigin(req);
     const admin = await requireAdmin(req);
     const id = parseParam(idSchema, req.params.id);
-    const attempt = await db.attempt.findUnique({ where: { id }, select: { testId: true, studentId: true, status: true, score: true } });
-    if (!attempt) return res.status(404).json({ error: "Not found" });
+    const attempt = await requireOwnedAttempt(id, admin.userId);
     await db.attempt.delete({ where: { id } });
     await audit(`admin:${admin.userId}`, "attempt.reset", {
       attemptId: id,
@@ -437,8 +491,8 @@ adminCoreRouter.post(
       previousStatus: attempt.status,
       previousScore: attempt.score,
     });
-    emitStudentEvent("tests", { testId: attempt.testId, studentId: attempt.studentId });
-    emitStudentEvent("results", { testId: attempt.testId, studentId: attempt.studentId });
+    emitStudentEvent("tests", { testId: attempt.testId, studentId: attempt.studentId, adminId: admin.userId });
+    emitStudentEvent("results", { testId: attempt.testId, studentId: attempt.studentId, adminId: admin.userId });
     return res.json({ ok: true });
   }),
 );

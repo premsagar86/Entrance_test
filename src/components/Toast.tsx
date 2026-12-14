@@ -196,7 +196,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 {t.undoable && (
                   <motion.span
                     aria-hidden
-                    className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 origin-left bg-gradient-to-r from-brand-600 to-cyan-500"
+                    className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 origin-left bg-gradient-to-r from-brand-600 to-amber-500"
                     initial={{ scaleX: 1 }}
                     animate={{ scaleX: 0 }}
                     transition={{ duration: t.durationMs / 1000, ease: "linear" }}

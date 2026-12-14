@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { parseCsv } from "./csv.js";
 import { MISSING_DOB_HASH, hashDob, parseImportDob } from "./crypto.js";
+import { parseAcademicYear, type AcademicYear } from "./year.js";
 
 export const MAX_IMPORT_BYTES = 1_000_000;
 export const MAX_IMPORT_ROWS = 2000;
@@ -16,6 +17,7 @@ export interface ParsedStudentRow {
   email: string;
   name: string;
   rollNo: string | null;
+  year: AcademicYear | null;
   batch: string | null;
   dobHash: string;
 }
@@ -30,6 +32,7 @@ const ALIASES = {
   name: ["name", "fullname", "studentname"],
   dob: ["dob", "dateofbirth", "birthdate"],
   rollNo: ["rollno", "rollnumber", "roll", "regno", "registrationnumber"],
+  year: ["year", "academicyear", "yr", "studyyear"],
   batch: ["batch", "group", "section", "class"],
 } as const;
 
@@ -52,6 +55,7 @@ export function parseStudentImportCsv(text: string, pepper: string): ImportParse
     name: col(ALIASES.name),
     dob: col(ALIASES.dob),
     rollNo: col(ALIASES.rollNo),
+    year: col(ALIASES.year),
     batch: col(ALIASES.batch),
   };
 
@@ -85,12 +89,19 @@ export function parseStudentImportCsv(text: string, pepper: string): ImportParse
       return errors.push({ row: line, error: "Provide DOB or roll number" });
     }
 
+    const rawYear = cell(idx.year);
+    let year: AcademicYear | null = null;
+    if (rawYear) {
+      year = parseAcademicYear(rawYear);
+      if (!year) return errors.push({ row: line, error: "Year must be 1, 2, 3, or 4" });
+    }
+
     const { email, name, rollNo, batch } = parsed.data;
     if (seen.has(email)) return errors.push({ row: line, error: "Duplicate email in file" });
     if (rollNo && seenRoll.has(rollNo.toLowerCase())) return errors.push({ row: line, error: "Duplicate roll no in file" });
     seen.add(email);
     if (rollNo) seenRoll.add(rollNo.toLowerCase());
-    valid.push({ email, name, rollNo: rollNo ?? null, batch: batch ?? null, dobHash });
+    valid.push({ email, name, rollNo: rollNo ?? null, year, batch: batch ?? null, dobHash });
   });
 
   return { valid, errors };

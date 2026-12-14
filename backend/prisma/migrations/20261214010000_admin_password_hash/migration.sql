@@ -1,0 +1,3 @@
+ALTER TABLE "admins"
+  ALTER COLUMN "phone" DROP NOT NULL,
+  ADD COLUMN IF NOT EXISTS "password_hash" TEXT;

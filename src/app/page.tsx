@@ -7,7 +7,7 @@ import { Audience, Banner, Faq, Features, FinalCta, Footer, Highlights, HowItWor
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Aptitude: online aptitude tests, timed and scored instantly",
+  title: "Infonis: online aptitude tests, timed and scored instantly",
   description: "Run fair, timed aptitude tests with server-enforced timers, autosave and instant results. Sign in as a student or administrator.",
 };
 

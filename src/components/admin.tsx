@@ -17,7 +17,7 @@ export function PageHeader({ title, subtitle, action, back, icon: Icon }: { titl
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="flex items-start gap-3.5">
           {Icon && (
-            <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-600 to-cyan-500 text-white shadow-[0_8px_20px_-8px_rgba(37,99,235,0.7)]">
+            <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-600 to-amber-500 text-white shadow-[0_8px_20px_-8px_rgba(234,88,12,0.65)]">
               <Icon className="h-5 w-5" />
             </span>
           )}
@@ -27,7 +27,7 @@ export function PageHeader({ title, subtitle, action, back, icon: Icon }: { titl
               initial={{ scaleX: 0 }}
               animate={{ scaleX: 1 }}
               transition={SPRING_SOFT}
-              className="mt-1.5 h-0.5 w-16 origin-left rounded-full bg-gradient-to-r from-brand-600 to-cyan-400"
+              className="mt-1.5 h-0.5 w-16 origin-left rounded-full bg-gradient-to-r from-brand-600 to-amber-400"
             />
             {subtitle && <p className="mt-3 max-w-2xl text-sm text-slate-500">{subtitle}</p>}
           </div>
@@ -44,7 +44,7 @@ export function Panel({ title, description, children, className = "", icon: Icon
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ ...SPRING_SOFT, delay: (index ?? 0) * 0.05 }}
-      className={`relative rounded-2xl border border-slate-200/80 bg-white p-5 shadow-[0_2px_16px_-6px_rgba(37,99,235,0.18)] ${className}`}
+      className={`relative rounded-2xl border border-orange-200/70 bg-surface p-5 shadow-[0_2px_16px_-6px_rgba(234,88,12,0.16)] ${className}`}
     >
       {title && (
         <div className="flex items-center gap-2.5">
@@ -82,10 +82,10 @@ export function Badge({ tone = "gray", children, live = false }: { tone?: keyof 
 
 const BTN_BASE = "press inline-flex items-center justify-center gap-1.5 rounded-lg font-medium focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 disabled:cursor-not-allowed disabled:opacity-60";
 const BTN_STYLE = {
-  primary: "bg-gradient-to-r from-brand-600 to-cyan-500 text-white shadow-sm hover:-translate-y-px hover:from-brand-700 hover:to-cyan-600 hover:shadow-[0_10px_24px_-10px_rgba(37,99,235,0.8)]",
-  secondary: "border border-slate-300 bg-white text-slate-700 hover:border-brand-300 hover:bg-brand-50/60 hover:text-brand-700",
+  primary: "bg-gradient-to-r from-brand-600 to-amber-500 text-white shadow-sm hover:-translate-y-px hover:from-brand-700 hover:to-amber-600 hover:shadow-[0_10px_24px_-10px_rgba(234,88,12,0.75)]",
+  secondary: "border border-orange-200/90 bg-surface text-slate-700 hover:border-brand-300 hover:bg-brand-50/70 hover:text-brand-700",
   danger: "bg-gradient-to-r from-red-600 to-rose-500 text-white shadow-sm hover:from-red-700 hover:to-rose-600",
-  ghost: "text-slate-600 hover:bg-slate-100",
+  ghost: "text-slate-600 hover:bg-orange-50/80 hover:text-slate-900",
 } as const;
 type Variant = keyof typeof BTN_STYLE;
 const size = (small?: boolean) => (small ? "h-8 px-3 text-xs" : "h-10 px-4 text-sm");
@@ -115,7 +115,7 @@ export function LinkButton({ href, variant = "secondary", small, children, class
   );
 }
 
-const FIELD = "w-full rounded-lg border bg-white px-3 text-sm text-slate-900 placeholder:text-slate-400 transition focus:outline-none focus:ring-4 disabled:bg-slate-100";
+const FIELD = "w-full rounded-lg border bg-surface px-3 text-sm text-slate-900 placeholder:text-slate-400 transition focus:outline-none focus:ring-4 disabled:bg-orange-50/60";
 const fieldTone = (error?: string) => (error ? "border-red-400 focus:border-red-500 focus:ring-red-100" : "border-slate-300 hover:border-slate-400 focus:border-brand-500 focus:ring-brand-100");
 
 export function Textarea({ label, error, ...props }: { label: string; error?: string } & TextareaHTMLAttributes<HTMLTextAreaElement>) {
@@ -160,7 +160,7 @@ export function Toggle({ checked, onChange, label, description, disabled }: { ch
         disabled={disabled}
         onClick={() => onChange(!checked)}
         className={`relative mt-0.5 h-6 w-10 shrink-0 rounded-full p-0.5 transition-colors focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 disabled:opacity-50 ${
-          checked ? "bg-gradient-to-r from-brand-600 to-cyan-500" : "bg-slate-300"
+          checked ? "bg-gradient-to-r from-brand-600 to-amber-500" : "bg-slate-300"
         }`}
       >
         <motion.span
@@ -210,7 +210,7 @@ export function SkeletonCards({ count = 4 }: { count?: number }) {
   return (
     <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" role="status" aria-label="Loading">
       {Array.from({ length: count }, (_, i) => (
-        <div key={i} className="rounded-2xl border border-slate-200 bg-white p-5">
+        <div key={i} className="rounded-2xl border border-orange-200/70 bg-surface p-5">
           <Skeleton className="h-11 w-11 rounded-xl" />
           <Skeleton className="mt-4 h-3 w-20" />
           <Skeleton className="mt-2 h-7 w-16" />
@@ -222,8 +222,8 @@ export function SkeletonCards({ count = 4 }: { count?: number }) {
 
 export function Empty({ title, text, action, icon: Icon = Inbox }: { title: string; text?: string; action?: ReactNode; icon?: LucideIcon }) {
   return (
-    <SpringIn className="rounded-2xl border border-dashed border-slate-300 bg-white/60 px-6 py-12 text-center">
-      <span className="lp-float mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-50 to-cyan-50 text-brand-600 ring-1 ring-brand-100">
+    <SpringIn className="rounded-2xl border border-dashed border-orange-200 bg-surface/80 px-6 py-12 text-center">
+      <span className="lp-float mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-50 to-amber-50 text-brand-600 ring-1 ring-brand-100">
         <Icon className="h-6 w-6" />
       </span>
       <p className="mt-4 font-semibold text-slate-900">{title}</p>
@@ -250,7 +250,7 @@ export function fromLocalInput(v: string): string | undefined {
   return v ? new Date(v).toISOString() : undefined;
 }
 
-const AVATAR_TONES = ["from-brand-600 to-cyan-500", "from-violet-600 to-indigo-500", "from-emerald-600 to-teal-400", "from-amber-500 to-orange-400", "from-rose-500 to-pink-400"];
+const AVATAR_TONES = ["from-brand-600 to-amber-500", "from-orange-500 to-rose-400", "from-emerald-600 to-teal-400", "from-amber-500 to-orange-400", "from-rose-500 to-amber-400"];
 
 /** Initial-letter avatar with a colour picked from the name. */
 export function Avatar({ name, size = 36 }: { name: string; size?: number }) {

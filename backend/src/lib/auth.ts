@@ -1,5 +1,6 @@
 import type { Request, Response } from "express";
-import type { UserType } from "@prisma/client";
+import type { AdminRole, UserType } from "@prisma/client";
+import { db } from "./db.js";
 import { allowedOrigins } from "./env.js";
 import { PasswordQueueOverloadError } from "./crypto.js";
 import { getSession, type SessionInfo } from "./session.js";
@@ -10,13 +11,42 @@ export class HttpError extends Error {
   }
 }
 
+export interface AdminSessionInfo extends SessionInfo {
+  role: AdminRole;
+  college: string;
+  inviteCode: string;
+}
+
 export async function requireUser(req: Request, userType: UserType): Promise<SessionInfo> {
   const s = await getSession(req, userType);
   if (!s) throw new HttpError(401, "Unauthorized");
   return s;
 }
 
-export const requireAdmin = (req: Request) => requireUser(req, "ADMIN");
+async function requireAdminActor(req: Request): Promise<AdminSessionInfo> {
+  const s = await requireUser(req, "ADMIN");
+  const admin = await db.admin.findUnique({
+    where: { id: s.userId },
+    select: { role: true, isActive: true, college: true, inviteCode: true },
+  });
+  if (!admin) throw new HttpError(401, "Unauthorized");
+  if (!admin.isActive) throw new HttpError(403, "This admin account is suspended");
+  return { ...s, role: admin.role, college: admin.college, inviteCode: admin.inviteCode };
+}
+
+export async function requireCollegeAdmin(req: Request): Promise<AdminSessionInfo> {
+  const actor = await requireAdminActor(req);
+  if (actor.role !== "ADMIN") throw new HttpError(403, "Forbidden");
+  return actor;
+}
+
+export async function requireSuperAdmin(req: Request): Promise<AdminSessionInfo> {
+  const actor = await requireAdminActor(req);
+  if (actor.role !== "SUPER_ADMIN") throw new HttpError(403, "Forbidden");
+  return actor;
+}
+
+export const requireAdmin = requireCollegeAdmin;
 export const requireStudent = (req: Request) => requireUser(req, "STUDENT");
 
 /**

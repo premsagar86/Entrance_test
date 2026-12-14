@@ -1,17 +1,23 @@
 "use client";
 
 import { useRef, useState, type ClipboardEvent, type InputHTMLAttributes, type KeyboardEvent, type ReactNode } from "react";
-import { AlertCircle, CheckCircle2, Eye, EyeOff, GraduationCap, Loader2, type LucideIcon } from "lucide-react";
+import Image from "next/image";
+import { AlertCircle, CheckCircle2, Eye, EyeOff, Loader2, type LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
 import { SPRING_UI } from "@/components/motion";
 
 export function Logo({ light = false }: { light?: boolean }) {
   return (
     <div className="flex items-center gap-2.5">
-      <span className={`flex h-9 w-9 items-center justify-center rounded-xl ${light ? "bg-white/15 text-white" : "bg-gradient-to-br from-brand-600 to-cyan-500 text-white shadow-sm"}`}>
-        <GraduationCap className="h-5 w-5" />
-      </span>
-      <span className={`text-lg font-semibold tracking-tight ${light ? "text-white" : "text-slate-900"}`}>Aptitude</span>
+      <Image
+        src="/logo.png"
+        alt="Infonis logo"
+        width={36}
+        height={36}
+        unoptimized
+        className="h-9 w-9 shrink-0 rounded-xl object-contain shadow-sm"
+      />
+      <span className={`text-lg font-semibold tracking-tight ${light ? "text-white" : "text-slate-900"}`}>Infonis</span>
     </div>
   );
 }
@@ -81,13 +87,13 @@ export function InfoText({ message }: { message: string }) {
 export function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { value: T; label: string }[] }) {
   const index = Math.max(0, options.findIndex((o) => o.value === value));
   return (
-    <div role="tablist" className="relative grid grid-flow-col auto-cols-fr rounded-lg bg-slate-100 p-1 text-sm">
+    <div role="tablist" className="relative grid grid-flow-col auto-cols-fr rounded-lg bg-orange-50/90 p-1 text-sm ring-1 ring-orange-200/70">
       {/* spring sliding pill behind the active option */}
       <motion.span
         aria-hidden
         animate={{ x: `${index * 100}%` }}
         transition={SPRING_UI}
-        className="absolute inset-y-1 left-1 rounded-md bg-white shadow-sm"
+        className="absolute inset-y-1 left-1 rounded-md bg-surface shadow-sm"
         style={{ width: `calc((100% - 0.5rem) / ${options.length})` }}
       />
       {options.map((o) => (

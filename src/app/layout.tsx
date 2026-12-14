@@ -11,7 +11,7 @@ const geistSans = localFont({
 });
 
 export const metadata: Metadata = {
-  title: "Aptitude Test Platform",
+  title: "Infonis Test Platform",
   description: "Online aptitude tests for students",
 };
 
@@ -26,7 +26,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   await headers();
   return (
     <html lang="en">
-      <body className={`${geistSans.variable} antialiased bg-slate-50 text-slate-900 min-h-dvh overflow-x-hidden`}>
+      <body className={`${geistSans.variable} antialiased bg-[#fdf6ec] text-slate-900 min-h-dvh overflow-x-hidden`}>
         <MotionRoot>{children}</MotionRoot>
       </body>
     </html>

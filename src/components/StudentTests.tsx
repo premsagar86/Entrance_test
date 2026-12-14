@@ -44,7 +44,7 @@ const LABEL: Record<State, { text: string; tone: "gray" | "green" | "amber" | "r
   open: { text: "Available", tone: "green", icon: PlayCircle, tile: "from-emerald-600 to-teal-400" },
   closed: { text: "Closed", tone: "red", icon: Lock, tile: "from-red-600 to-rose-400" },
   in_progress: { text: "In progress", tone: "amber", icon: TimerReset, tile: "from-amber-500 to-orange-400" },
-  submitted: { text: "Completed", tone: "blue", icon: CheckCircle2, tile: "from-brand-600 to-cyan-500" },
+  submitted: { text: "Completed", tone: "blue", icon: CheckCircle2, tile: "from-brand-600 to-amber-500" },
   expired: { text: "Time ran out", tone: "amber", icon: TimerReset, tile: "from-amber-500 to-orange-400" },
 };
 
@@ -115,7 +115,7 @@ function Action({ t, nowMs, continuing, onContinue }: { t: Item; nowMs: number; 
     return (
       <div className="flex flex-wrap items-center gap-2.5">
         <TestTimerPill t={t} nowMs={nowMs} />
-        <Link href={`/test/${t.id}`} onMouseEnter={() => prefetchApi("/api/student/tests")} className={`${btn} bg-gradient-to-r from-brand-600 to-cyan-500 text-white shadow-sm hover:from-brand-700 hover:to-cyan-600`}>Start test <ArrowRight className="h-4 w-4" /></Link>
+        <Link href={`/test/${t.id}`} onMouseEnter={() => prefetchApi("/api/student/tests")} className={`${btn} bg-gradient-to-r from-brand-600 to-amber-500 text-white shadow-sm hover:from-brand-700 hover:to-amber-600`}>Start test <ArrowRight className="h-4 w-4" /></Link>
       </div>
     );
   }
@@ -343,15 +343,15 @@ export function StudentDashboard({ profile }: { profile: { name: string; rollNo?
     { label: "Available", value: String(summary.counts.available), icon: PlayCircle, color: "text-emerald-600 bg-emerald-50" },
     { label: "In progress", value: String(summary.counts.in_progress), icon: TimerReset, color: "text-amber-600 bg-amber-50" },
     { label: "Completed", value: String(summary.counts.completed), icon: CheckCircle2, color: "text-brand-600 bg-brand-50" },
-    { label: "Average score", value: summary.averagePct === null ? "-" : `${summary.averagePct}%`, icon: TrendingUp, color: "text-violet-600 bg-violet-50" },
+    { label: "Average score", value: summary.averagePct === null ? "-" : `${summary.averagePct}%`, icon: TrendingUp, color: "text-orange-600 bg-orange-50" },
   ];
 
   return (
     <div className="min-w-0 space-y-6">
       {/* Header */}
-      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-700 via-brand-600 to-cyan-500 p-6 text-white shadow-[0_12px_40px_-12px_rgba(37,99,235,0.6)] sm:p-8">
+      <section className="relative overflow-hidden rounded-3xl bg-gradient-to-br from-brand-700 via-brand-600 to-amber-500 p-6 text-white shadow-[0_12px_40px_-12px_rgba(234,88,12,0.55)] sm:p-8">
         <div className="pointer-events-none absolute -right-20 -top-20 h-72 w-72 rounded-full bg-white/10 blur-2xl" />
-        <div className="pointer-events-none absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-cyan-300/20 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 left-1/3 h-56 w-56 rounded-full bg-amber-300/25 blur-3xl" />
         <div className="relative flex flex-wrap items-center justify-between gap-6">
           <div className="flex min-w-0 items-center gap-4">
             <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-white/20 text-lg font-bold ring-1 ring-white/30 backdrop-blur">{initials || "S"}</span>
@@ -407,7 +407,7 @@ export function StudentDashboard({ profile }: { profile: { name: string; rollNo?
                     type="button"
                     disabled={continuingId === focus.id}
                     onClick={() => void handleContinue(focus)}
-                    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-cyan-500 px-6 text-sm font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-cyan-600 disabled:opacity-60 sm:w-auto"
+                    className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-amber-500 px-6 text-sm font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-amber-600 disabled:opacity-60 sm:w-auto"
                   >
                     {continuingId === focus.id ? <><Loader2 className="h-4 w-4 animate-spin" /> Opening...</> : <>Continue test <ArrowRight className="h-4 w-4" /></>}
                   </button>
@@ -415,7 +415,7 @@ export function StudentDashboard({ profile }: { profile: { name: string; rollNo?
               ) : (
                 <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
                   <TestTimerPill t={focus} nowMs={nowMs} />
-                  <Link href={`/test/${focus.id}`} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-cyan-500 px-6 text-sm font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-cyan-600 sm:w-auto">
+                  <Link href={`/test/${focus.id}`} className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-brand-600 to-amber-500 px-6 text-sm font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-amber-600 sm:w-auto">
                     Start test <ArrowRight className="h-4 w-4" />
                   </Link>
                 </div>
@@ -451,7 +451,7 @@ export function StudentDashboard({ profile }: { profile: { name: string; rollNo?
                     aria-selected={filter === key}
                     onClick={() => setFilter(key)}
                     className={`flex shrink-0 items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition ${
-                      filter === key ? "bg-gradient-to-r from-brand-600 to-cyan-500 text-white shadow-sm" : "text-slate-600 hover:bg-slate-50"
+                      filter === key ? "bg-gradient-to-r from-brand-600 to-amber-500 text-white shadow-sm" : "text-slate-600 hover:bg-orange-50/70"
                     }`}
                   >
                     {label}

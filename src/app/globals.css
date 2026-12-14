@@ -23,18 +23,19 @@ body {
       transition focus:border-brand-500 focus:outline-none focus:ring-4 focus:ring-brand-100 disabled:bg-slate-100;
   }
   .btn-primary {
-    @apply inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-brand-600 to-cyan-500 px-4 text-sm font-semibold text-white
-      shadow-sm transition hover:from-brand-700 hover:to-cyan-600 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-200
+    @apply inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-gradient-to-r from-brand-600 to-amber-500 px-4 text-sm font-semibold text-white
+      shadow-sm transition hover:from-brand-700 hover:to-amber-600 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-200
       disabled:cursor-not-allowed disabled:opacity-60;
   }
-  /* Soft page background: faint grid + blue tint, as in the admin reference. */
+  /* Soft warm cream-white page background with faint grid + orange glow. */
   .bg-app {
-    background-color: #f8fafc;
+    background-color: #fdf6ec;
     background-image:
-      radial-gradient(60rem 30rem at 10% -10%, rgb(219 234 254 / 0.7), transparent 60%),
-      linear-gradient(to right, rgb(148 163 184 / 0.08) 1px, transparent 1px),
-      linear-gradient(to bottom, rgb(148 163 184 / 0.08) 1px, transparent 1px);
-    background-size: auto, 32px 32px, 32px 32px;
+      radial-gradient(60rem 30rem at 10% -10%, rgb(254 215 170 / 0.58), transparent 60%),
+      radial-gradient(46rem 26rem at 92% 4%, rgb(255 237 213 / 0.65), transparent 60%),
+      linear-gradient(to right, rgb(194 120 55 / 0.06) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(194 120 55 / 0.06) 1px, transparent 1px);
+    background-size: auto, auto, 32px 32px, 32px 32px;
   }
   .label-mono {
     @apply font-mono text-[11px] font-semibold uppercase tracking-wider;
@@ -48,12 +49,12 @@ body {
 /* card co-ordinates and is only revealed where the blade passes.       */
 /* ------------------------------------------------------------------ */
 .auth-stage {
-  background-color: #050b18;
+  background-color: #1a0b04;
   background-image:
-    radial-gradient(60rem 32rem at 50% -8%, rgb(37 99 235 / 0.35), transparent 62%),
-    radial-gradient(40rem 24rem at 100% 100%, rgb(6 182 212 / 0.18), transparent 60%),
-    linear-gradient(to right, rgb(148 163 184 / 0.06) 1px, transparent 1px),
-    linear-gradient(to bottom, rgb(148 163 184 / 0.06) 1px, transparent 1px);
+    radial-gradient(60rem 32rem at 50% -8%, rgb(234 88 12 / 0.38), transparent 62%),
+    radial-gradient(40rem 24rem at 100% 100%, rgb(251 146 60 / 0.2), transparent 60%),
+    linear-gradient(to right, rgb(253 186 116 / 0.06) 1px, transparent 1px),
+    linear-gradient(to bottom, rgb(253 186 116 / 0.06) 1px, transparent 1px);
   background-size: auto, auto, 36px 36px, 36px 36px;
 }
 
@@ -63,8 +64,8 @@ body {
   position: relative;
   overflow: hidden;
   border-radius: 28px;
-  background: linear-gradient(160deg, #ffffff 0%, #f1f7fd 100%);
-  box-shadow: 0 40px 90px -30px rgb(0 0 0 / 0.75), 0 0 0 1px rgb(148 197 255 / 0.18);
+  background: linear-gradient(160deg, #fffdf9 0%, #fff4e6 100%);
+  box-shadow: 0 40px 90px -30px rgb(0 0 0 / 0.75), 0 0 0 1px rgb(253 186 116 / 0.28);
 }
 .auth[data-mode="admin"] {
   --sweep: -67.14%; /* blade rests on the left (Admin) */
@@ -78,9 +79,9 @@ body {
   width: 140%;
   overflow: hidden;
   background:
-    radial-gradient(60% 50% at 70% 10%, rgb(34 211 238 / 0.22), transparent 70%),
-    radial-gradient(50% 50% at 20% 100%, rgb(37 99 235 / 0.45), transparent 70%),
-    linear-gradient(135deg, #081a3f 0%, #0b2f73 48%, #0a5f86 100%);
+    radial-gradient(60% 50% at 70% 10%, rgb(253 186 116 / 0.24), transparent 70%),
+    radial-gradient(50% 50% at 20% 100%, rgb(249 115 22 / 0.45), transparent 70%),
+    linear-gradient(135deg, #7c2d12 0%, #c2410c 48%, #f97316 100%);
   will-change: transform;
 }
 .auth__inner {
@@ -99,8 +100,8 @@ body {
   top: 0;
   bottom: 0;
   width: 2px;
-  background: linear-gradient(180deg, transparent 0%, #67e8f9 20%, #ffffff 50%, #67e8f9 80%, transparent 100%);
-  box-shadow: 0 0 22px 3px rgb(34 211 238 / 0.55);
+  background: linear-gradient(180deg, transparent 0%, #fed7aa 20%, #ffffff 50%, #fed7aa 80%, transparent 100%);
+  box-shadow: 0 0 22px 3px rgb(251 146 60 / 0.6);
 }
 .auth__edge--lead { left: 0; }
 .auth__edge--trail { right: 0; }
@@ -167,11 +168,11 @@ body {
 /* ------------------------------ Landing page ------------------------------ */
 html:has(.landing) { scroll-behavior: smooth; }
 .lp-bg {
-  background-color: #f8fbff;
+  background-color: #fffaf2;
   background-image:
-    radial-gradient(52rem 30rem at 12% -6%, rgb(191 219 254 / 0.75), transparent 62%),
-    radial-gradient(44rem 28rem at 96% 8%, rgb(254 205 211 / 0.45), transparent 60%),
-    radial-gradient(40rem 26rem at 70% 60%, rgb(165 243 252 / 0.28), transparent 62%);
+    radial-gradient(52rem 30rem at 12% -6%, rgb(254 215 170 / 0.78), transparent 62%),
+    radial-gradient(44rem 28rem at 96% 8%, rgb(254 205 211 / 0.32), transparent 60%),
+    radial-gradient(40rem 26rem at 70% 60%, rgb(253 230 138 / 0.34), transparent 62%);
   background-repeat: no-repeat;
 }
 .lp-float { animation: lp-float 6s ease-in-out infinite; }
@@ -186,19 +187,19 @@ html:has(.landing) { scroll-behavior: smooth; }
 /* ------------------------- App motion foundation ------------------------- */
 :root { --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1); }
 .card-hover { transition: transform 0.25s var(--ease-out), box-shadow 0.25s var(--ease-out), border-color 0.25s; }
-.card-hover:hover { transform: translateY(-3px); border-color: rgb(147 197 253); box-shadow: 0 18px 40px -18px rgb(37 99 235 / 0.4); }
+.card-hover:hover { transform: translateY(-3px); border-color: rgb(253 186 116); box-shadow: 0 18px 40px -18px rgb(234 88 12 / 0.34); }
 .press { transition: transform 0.15s var(--ease-out), box-shadow 0.2s, background-color 0.2s, filter 0.2s; }
 .press:active:not(:disabled) { transform: scale(0.97); }
-.skel { position: relative; overflow: hidden; background: rgb(226 232 240 / 0.7); border-radius: 0.5rem; }
-.skel::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgb(255 255 255 / 0.75), transparent); animation: app-shimmer 1.3s infinite; }
+.skel { position: relative; overflow: hidden; background: rgb(254 215 170 / 0.42); border-radius: 0.5rem; }
+.skel::after { content: ""; position: absolute; inset: 0; transform: translateX(-100%); background: linear-gradient(90deg, transparent, rgb(255 253 249 / 0.85), transparent); animation: app-shimmer 1.3s infinite; }
 .pulse-dot { animation: app-pulse 1.8s ease-in-out infinite; }
 
 /* Tables */
 .tbl { width: 100%; text-align: left; font-size: 0.875rem; border-collapse: separate; border-spacing: 0; }
-.tbl thead th { position: sticky; top: 0; background: rgb(248 250 252 / 0.95); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: rgb(100 116 139); padding: 0.7rem 0.75rem; border-bottom: 1px solid rgb(226 232 240); }
-.tbl tbody td { padding: 0.8rem 0.75rem; border-bottom: 1px solid rgb(241 245 249); }
+.tbl thead th { position: sticky; top: 0; background: rgb(255 247 237 / 0.95); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: rgb(120 113 108); padding: 0.7rem 0.75rem; border-bottom: 1px solid rgb(254 215 170 / 0.85); }
+.tbl tbody td { padding: 0.8rem 0.75rem; border-bottom: 1px solid rgb(255 237 213 / 0.75); }
 .tbl tbody tr { transition: background-color 0.15s; }
-.tbl tbody tr:hover { background: rgb(239 246 255 / 0.7); }
+.tbl tbody tr:hover { background: rgb(255 247 237 / 0.85); }
 .tbl tbody tr:last-child td { border-bottom: 0; }
 
 @keyframes app-shimmer { to { transform: translateX(100%); } }
@@ -209,7 +210,7 @@ html:has(.landing) { scroll-behavior: smooth; }
   .card-hover:hover { transform: none; }
 }
 .indeterminate { position: relative; overflow: hidden; }
-.indeterminate::after { content: ""; position: absolute; inset: 0; width: 40%; border-radius: inherit; background: linear-gradient(90deg, #2563eb, #06b6d4); animation: app-indeterminate 1.2s ease-in-out infinite; }
+.indeterminate::after { content: ""; position: absolute; inset: 0; width: 40%; border-radius: inherit; background: linear-gradient(90deg, #ea580c, #fb923c); animation: app-indeterminate 1.2s ease-in-out infinite; }
 @keyframes app-indeterminate { from { transform: translateX(-100%); } to { transform: translateX(260%); } }
 @media (prefers-reduced-motion: reduce) { .indeterminate::after { animation: none !important; } }
 .timer-low { animation: app-timer 1s ease-in-out infinite; }

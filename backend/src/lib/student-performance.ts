@@ -3,6 +3,7 @@ import { db } from "./db.js";
 import { MISSING_DOB_HASH } from "./crypto.js";
 import { PASS_PERCENT } from "./results.js";
 import type { PerformanceBand } from "./performance-bands.js";
+import type { AcademicYear, YearFilter } from "./year.js";
 
 export type StudentSort = "recent" | "avgDesc" | "avgAsc" | "testsDesc" | "name";
 
@@ -12,9 +13,11 @@ export function normalizeStudentSort(raw: unknown): StudentSort {
 }
 
 export interface StudentPerformanceQuery {
+  adminId: string;
   page: number;
   pageSize: number;
   q: string;
+  year?: YearFilter;
   batch: string;
   band: PerformanceBand;
   testId: string;
@@ -26,6 +29,7 @@ export interface StudentPerformanceRow {
   email: string;
   name: string;
   rollNo: string | null;
+  year: number | null;
   batch: string | null;
   hasDob: boolean;
   hasPassword: boolean;
@@ -34,6 +38,26 @@ export interface StudentPerformanceRow {
   avgPct: number | null;
   bestPct: number | null;
   lastSubmittedAt: string | null;
+}
+
+export interface SectionHierarchyRow {
+  batch: string;
+  studentCount: number;
+  withAttempts: number;
+  avgPct: number | null;
+  passRate: number | null;
+}
+
+export interface StudentHierarchyResult {
+  yearCounts: {
+    all: number;
+    y1: number;
+    y2: number;
+    y3: number;
+    y4: number;
+    unassigned: number;
+  };
+  sections: SectionHierarchyRow[];
 }
 
 export interface BandCounts {
@@ -91,18 +115,33 @@ function buildOrderClause(sort: StudentSort): Prisma.Sql {
   }
 }
 
-function buildCte(q: string, batch: string, testId: string): Prisma.Sql {
+function buildYearClause(year?: YearFilter): Prisma.Sql {
+  if (year === "unassigned") return Prisma.sql`AND year IS NULL`;
+  if (year === 1 || year === 2 || year === 3 || year === 4) return Prisma.sql`AND year = ${year}`;
+  return Prisma.sql``;
+}
+
+function buildBatchClause(batch: string): Prisma.Sql {
+  const trimmed = batch.trim();
+  if (!trimmed) return Prisma.sql``;
+  if (trimmed === "__none__") return Prisma.sql`AND (batch IS NULL OR BTRIM(batch) = '')`;
+  return Prisma.sql`AND batch = ${trimmed}`;
+}
+
+function buildCte(adminId: string, q: string, year: YearFilter | undefined, batch: string, testId: string): Prisma.Sql {
   const needle = `%${q.trim()}%`;
   const hasQ = q.trim().length > 0;
-  const hasBatch = batch.trim().length > 0;
+  const yearClause = buildYearClause(year);
+  const batchClause = buildBatchClause(batch);
   const hasTest = testId.trim().length > 0;
 
   return Prisma.sql`
     WITH base_students AS (
-      SELECT id, email, name, roll_no, batch, dob_hash, password_hash, "createdAt" AS created_at
+      SELECT id, email, name, roll_no, year, batch, dob_hash, password_hash, "createdAt" AS created_at
       FROM students
-      WHERE 1 = 1
-        ${hasBatch ? Prisma.sql`AND batch = ${batch.trim()}` : Prisma.sql``}
+      WHERE admin_id = ${adminId}
+        ${yearClause}
+        ${batchClause}
         ${hasQ ? Prisma.sql`AND (email ILIKE ${needle} OR name ILIKE ${needle} OR COALESCE(roll_no, '') ILIKE ${needle})` : Prisma.sql``}
     ),
     attempt_pcts AS (
@@ -113,6 +152,7 @@ function buildCte(q: string, batch: string, testId: string): Prisma.Sql {
       FROM attempts a
       JOIN tests t ON t.id = a.test_id
       WHERE a.status <> 'IN_PROGRESS'
+        AND t.admin_id = ${adminId}
         AND t.total_marks > 0
         ${hasTest ? Prisma.sql`AND a.test_id = ${testId.trim()}` : Prisma.sql``}
     ),
@@ -122,6 +162,7 @@ function buildCte(q: string, batch: string, testId: string): Prisma.Sql {
         b.email,
         b.name,
         b.roll_no,
+        b.year,
         b.batch,
         b.dob_hash,
         b.password_hash,
@@ -132,12 +173,65 @@ function buildCte(q: string, batch: string, testId: string): Prisma.Sql {
         MAX(ap.submitted_at) AS last_submitted_at
       FROM base_students b
       LEFT JOIN attempt_pcts ap ON ap.student_id = b.id
-      GROUP BY b.id, b.email, b.name, b.roll_no, b.batch, b.dob_hash, b.password_hash, b.created_at
+      GROUP BY b.id, b.email, b.name, b.roll_no, b.year, b.batch, b.dob_hash, b.password_hash, b.created_at
     )`;
 }
 
+export async function queryStudentSectionsHierarchy(opts: {
+  adminId: string;
+  year?: YearFilter;
+  testId?: string;
+}): Promise<StudentHierarchyResult> {
+  const cte = buildCte(opts.adminId, "", opts.year, "", opts.testId ?? "");
+  const [yearRows, sectionRows] = await Promise.all([
+    db.$queryRaw<
+      Array<{ all: number; y1: number; y2: number; y3: number; y4: number; unassigned: number }>
+    >`
+      SELECT
+        COUNT(*)::int AS "all",
+        COUNT(*) FILTER (WHERE year = 1)::int AS "y1",
+        COUNT(*) FILTER (WHERE year = 2)::int AS "y2",
+        COUNT(*) FILTER (WHERE year = 3)::int AS "y3",
+        COUNT(*) FILTER (WHERE year = 4)::int AS "y4",
+        COUNT(*) FILTER (WHERE year IS NULL)::int AS "unassigned"
+      FROM students
+      WHERE admin_id = ${opts.adminId}`,
+    db.$queryRaw<
+      Array<{
+        batch: string;
+        studentCount: number;
+        withAttempts: number;
+        avgPct: number | null;
+        passedCount: number;
+      }>
+    >`
+      ${cte}
+      SELECT
+        COALESCE(NULLIF(BTRIM(s.batch), ''), '__none__') AS "batch",
+        COUNT(*)::int AS "studentCount",
+        COUNT(*) FILTER (WHERE s.tests_completed > 0)::int AS "withAttempts",
+        ROUND(AVG(s.avg_pct) FILTER (WHERE s.tests_completed > 0)::numeric, 1)::float AS "avgPct",
+        COUNT(*) FILTER (WHERE s.tests_completed > 0 AND s.avg_pct >= ${PASS_PERCENT})::int AS "passedCount"
+      FROM scored_students s
+      GROUP BY 1
+      ORDER BY CASE WHEN COALESCE(NULLIF(BTRIM(s.batch), ''), '__none__') = '__none__' THEN 1 ELSE 0 END, 1 ASC`,
+  ]);
+
+  const yc = yearRows[0] ?? { all: 0, y1: 0, y2: 0, y3: 0, y4: 0, unassigned: 0 };
+  return {
+    yearCounts: yc,
+    sections: sectionRows.map((r) => ({
+      batch: r.batch,
+      studentCount: r.studentCount,
+      withAttempts: r.withAttempts,
+      avgPct: r.avgPct,
+      passRate: r.withAttempts > 0 ? Math.round((r.passedCount / r.withAttempts) * 1000) / 10 : null,
+    })),
+  };
+}
+
 export async function queryStudentPerformancePage(opts: StudentPerformanceQuery): Promise<StudentPerformancePage> {
-  const cte = buildCte(opts.q, opts.batch, opts.testId);
+  const cte = buildCte(opts.adminId, opts.q, opts.year, opts.batch, opts.testId);
   const bandClause = buildBandClause(opts.band);
   const orderClause = buildOrderClause(opts.sort);
   const offset = (opts.page - 1) * opts.pageSize;
@@ -176,6 +270,7 @@ export async function queryStudentPerformancePage(opts: StudentPerformanceQuery)
         email: string;
         name: string;
         rollNo: string | null;
+        year: number | null;
         batch: string | null;
         dobHash: string;
         passwordHash: string | null;
@@ -192,6 +287,7 @@ export async function queryStudentPerformancePage(opts: StudentPerformanceQuery)
         s.email,
         s.name,
         s.roll_no AS "rollNo",
+        s.year,
         s.batch,
         s.dob_hash AS "dobHash",
         s.password_hash AS "passwordHash",
@@ -225,6 +321,7 @@ export async function queryStudentPerformancePage(opts: StudentPerformanceQuery)
       email: r.email,
       name: r.name,
       rollNo: r.rollNo,
+      year: r.year,
       batch: r.batch,
       hasDob: r.dobHash !== MISSING_DOB_HASH,
       hasPassword: Boolean(r.passwordHash),
@@ -255,7 +352,7 @@ export async function queryStudentPerformancePage(opts: StudentPerformanceQuery)
 }
 
 export async function queryAllFilteredStudentRows(opts: Omit<StudentPerformanceQuery, "page" | "pageSize">): Promise<StudentPerformanceRow[]> {
-  const cte = buildCte(opts.q, opts.batch, opts.testId);
+  const cte = buildCte(opts.adminId, opts.q, opts.year, opts.batch, opts.testId);
   const bandClause = buildBandClause(opts.band);
   const orderClause = buildOrderClause(opts.sort);
 
@@ -265,6 +362,7 @@ export async function queryAllFilteredStudentRows(opts: Omit<StudentPerformanceQ
       email: string;
       name: string;
       rollNo: string | null;
+      year: number | null;
       batch: string | null;
       dobHash: string;
       passwordHash: string | null;
@@ -281,6 +379,7 @@ export async function queryAllFilteredStudentRows(opts: Omit<StudentPerformanceQ
       s.email,
       s.name,
       s.roll_no AS "rollNo",
+      s.year,
       s.batch,
       s.dob_hash AS "dobHash",
       s.password_hash AS "passwordHash",
@@ -299,6 +398,7 @@ export async function queryAllFilteredStudentRows(opts: Omit<StudentPerformanceQ
     email: r.email,
     name: r.name,
     rollNo: r.rollNo,
+    year: r.year,
     batch: r.batch,
     hasDob: r.dobHash !== MISSING_DOB_HASH,
     hasPassword: Boolean(r.passwordHash),
@@ -310,21 +410,23 @@ export async function queryAllFilteredStudentRows(opts: Omit<StudentPerformanceQ
   }));
 }
 
-export async function loadStudentPerformanceDetail(studentId: string) {
-  const student = await db.student.findUnique({
-    where: { id: studentId },
-    select: { id: true, name: true, email: true, rollNo: true, batch: true, dobHash: true, passwordHash: true, createdAt: true },
+export async function loadStudentPerformanceDetail(studentId: string, adminId: string) {
+  const student = await db.student.findFirst({
+    where: { id: studentId, adminId },
+    select: { id: true, name: true, email: true, rollNo: true, year: true, batch: true, dobHash: true, passwordHash: true, createdAt: true },
   });
   if (!student) return null;
 
+  const yearScope = student.year != null ? [{ assignYear: null }, { assignYear: student.year }] : [{ assignYear: null }];
   const [tests, attempts] = await Promise.all([
     db.test.findMany({
       where: {
+        adminId,
         OR: [
           { attempts: { some: { studentId } } },
           { assignments: { some: { studentId } } },
-          { status: "PUBLISHED", assignAll: true },
-          ...(student.batch ? [{ status: "PUBLISHED" as const, assignBatches: { has: student.batch } }] : []),
+          { status: "PUBLISHED", assignAll: true, OR: yearScope },
+          ...(student.batch ? [{ status: "PUBLISHED" as const, assignBatches: { has: student.batch }, OR: yearScope }] : []),
         ],
       },
       orderBy: { createdAt: "desc" },
@@ -396,6 +498,7 @@ export async function loadStudentPerformanceDetail(studentId: string) {
       name: student.name,
       email: student.email,
       rollNo: student.rollNo,
+      year: student.year,
       batch: student.batch,
       hasDob: student.dobHash !== MISSING_DOB_HASH,
       hasPassword: Boolean(student.passwordHash),

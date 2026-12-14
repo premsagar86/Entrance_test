@@ -33,7 +33,7 @@ export function FloatField({
         >
           {label}
         </span>
-        <span className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 origin-left scale-x-0 rounded bg-gradient-to-r from-brand-600 to-cyan-400 shadow-[0_0_12px_rgba(34,211,238,0.8)] transition-transform duration-300 peer-focus:scale-x-100" />
+        <span className="pointer-events-none absolute inset-x-0 bottom-0 h-0.5 origin-left scale-x-0 rounded bg-gradient-to-r from-brand-600 to-amber-400 shadow-[0_0_12px_rgba(249,115,22,0.65)] transition-transform duration-300 peer-focus:scale-x-100" />
         {secret ? (
           <button
             type="button"

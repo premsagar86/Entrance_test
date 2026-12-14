@@ -649,12 +649,12 @@ export function TestRunner({ testId }: { testId: string }) {
     const introLeftMs = effectiveTestMs(info, introNowMs);
     return (
       <Centered>
-        <div className="w-full max-w-lg rounded-3xl border border-white bg-white/90 p-6 shadow-[0_30px_80px_-30px_rgba(37,99,235,0.5)] backdrop-blur sm:p-8">
+        <div className="w-full max-w-lg rounded-3xl border border-orange-100 bg-surface/95 p-6 shadow-[0_30px_80px_-30px_rgba(234,88,12,0.45)] backdrop-blur sm:p-8">
           <Logo />
           <h1 className="mt-6 text-2xl font-semibold tracking-tight">{info.title}</h1>
           <dl className="mt-5 grid grid-cols-3 gap-3 text-sm">
             <SpringIn delay={0.04} className="rounded-xl bg-gradient-to-br from-brand-50 to-white p-3 ring-1 ring-brand-100"><dt className="text-slate-500">Duration</dt><dd className="mt-0.5 font-mono text-lg font-bold">{info.durationMin} min</dd></SpringIn>
-            <SpringIn delay={0.08} className="rounded-xl bg-gradient-to-br from-cyan-50 to-white p-3 ring-1 ring-cyan-100"><dt className="text-slate-500">Questions</dt><dd className="mt-0.5 font-mono text-lg font-bold">{info.questionCount}</dd></SpringIn>
+            <SpringIn delay={0.08} className="rounded-xl bg-gradient-to-br from-amber-50 to-white p-3 ring-1 ring-amber-100"><dt className="text-slate-500">Questions</dt><dd className="mt-0.5 font-mono text-lg font-bold">{info.questionCount}</dd></SpringIn>
             <SpringIn delay={0.12} className={`rounded-xl bg-gradient-to-br p-3 ring-1 ${info.state === "in_progress" ? "from-amber-50 to-white ring-amber-200" : "from-slate-50 to-white ring-slate-200"}`}>
               <dt className={info.state === "in_progress" ? "text-amber-700" : "text-slate-500"}>{info.state === "in_progress" ? "Time left" : "Timer"}</dt>
               <dd className={`mt-0.5 font-mono text-lg font-bold tabular-nums ${info.state === "in_progress" ? "text-amber-900" : "text-slate-900"}`}>{fmt(introLeftMs)}</dd>
@@ -738,7 +738,7 @@ export function TestRunner({ testId }: { testId: string }) {
             </div>
           </div>
         </div>
-        <div className="h-1 bg-slate-100"><div className="h-full rounded-r-full bg-gradient-to-r from-brand-600 to-cyan-400 shadow-[0_0_10px_rgba(34,211,238,0.7)] transition-all duration-500 ease-out" style={{ width: `${(answered / questions.length) * 100}%` }} /></div>
+        <div className="h-1 bg-orange-100"><div className="h-full rounded-r-full bg-gradient-to-r from-brand-600 to-amber-400 shadow-[0_0_10px_rgba(249,115,22,0.65)] transition-all duration-500 ease-out" style={{ width: `${(answered / questions.length) * 100}%` }} /></div>
       </header>
 
       <AnimatePresence>
@@ -764,7 +764,7 @@ export function TestRunner({ testId }: { testId: string }) {
             initial={{ opacity: 0, y: 10 }}
             animate={{ opacity: 1, y: 0 }}
             transition={SPRING_SOFT}
-            className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_6px_30px_-12px_rgba(37,99,235,0.25)] sm:p-7"
+            className="rounded-2xl border border-orange-200/70 bg-surface p-4 shadow-[0_6px_30px_-12px_rgba(234,88,12,0.2)] sm:p-7"
           >
             <div className="flex items-center justify-between text-sm text-slate-500">
               <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-brand-600">Question {current + 1} of {questions.length}</span>
@@ -781,9 +781,9 @@ export function TestRunner({ testId }: { testId: string }) {
                     role="radio"
                     aria-checked={on}
                     onClick={() => choose(q.id, i)}
-                    className={`press flex w-full items-start gap-3 rounded-xl border px-3.5 py-2.5 text-left text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 sm:px-4 sm:py-3 ${on ? "border-brand-600 bg-gradient-to-r from-brand-50 to-cyan-50/60 shadow-[0_6px_20px_-10px_rgba(37,99,235,0.6)]" : "border-slate-300 hover:-translate-y-px hover:border-brand-300 hover:bg-slate-50"}`}
+                    className={`press flex w-full items-start gap-3 rounded-xl border px-3.5 py-2.5 text-left text-sm transition-all duration-200 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-brand-200 sm:px-4 sm:py-3 ${on ? "border-brand-600 bg-gradient-to-r from-brand-50 to-amber-50/70 shadow-[0_6px_20px_-10px_rgba(234,88,12,0.55)]" : "border-slate-300 hover:-translate-y-px hover:border-brand-300 hover:bg-orange-50/50"}`}
                   >
-                    <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors ${on ? "bg-gradient-to-br from-brand-600 to-cyan-500 text-white" : "bg-slate-100 text-slate-600"}`}>{on ? <Check className="h-3.5 w-3.5" /> : LETTERS[i]}</span>
+                    <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold transition-colors ${on ? "bg-gradient-to-br from-brand-600 to-amber-500 text-white" : "bg-orange-50 text-slate-600"}`}>{on ? <Check className="h-3.5 w-3.5" /> : LETTERS[i]}</span>
                     <span className="min-w-0 break-words pt-0.5">{o}</span>
                   </button>
                 );
@@ -821,7 +821,7 @@ export function TestRunner({ testId }: { testId: string }) {
             </div>
             <p className="mt-1 font-mono text-2xl font-bold tabular-nums">{fmt(remaining)}</p>
           </div>
-          <div className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-[0_6px_30px_-12px_rgba(37,99,235,0.25)]">
+          <div className="rounded-2xl border border-orange-200/70 bg-surface p-4 shadow-[0_6px_30px_-12px_rgba(234,88,12,0.2)]">
             <p className="text-sm font-semibold">Question palette</p>
             <div className="mt-3 grid grid-cols-5 gap-2 sm:grid-cols-8 lg:grid-cols-5">
               {questions.map((x, i) => {
@@ -832,7 +832,7 @@ export function TestRunner({ testId }: { testId: string }) {
                     onClick={() => setCurrent(i)}
                     aria-label={`Question ${i + 1}${done ? ", answered" : ""}${marked.has(x.id) ? ", marked for review" : ""}`}
                     aria-current={i === current}
-                    className={`press relative h-9 rounded-lg text-sm font-medium transition-all duration-200 hover:scale-110 ${done ? "bg-gradient-to-br from-brand-600 to-cyan-500 text-white shadow-sm" : "bg-slate-100 text-slate-700 hover:bg-slate-200"} ${i === current ? "scale-105 ring-2 ring-brand-500 ring-offset-2 ring-offset-white" : ""}`}
+                    className={`press relative h-9 rounded-lg text-sm font-medium transition-all duration-200 hover:scale-110 ${done ? "bg-gradient-to-br from-brand-600 to-amber-500 text-white shadow-sm" : "bg-orange-50 text-slate-700 hover:bg-orange-100"} ${i === current ? "scale-105 ring-2 ring-brand-500 ring-offset-2 ring-offset-surface" : ""}`}
                   >
                     {i + 1}
                     <AnimatePresence>

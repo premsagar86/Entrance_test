@@ -16,9 +16,12 @@ export async function syncTestTotalMarks(tx: Tx, testId: string): Promise<number
  * Deletes a test along with all attempts, saved answers, events, questions, and assignments.
  * Returns false if the test did not exist.
  */
-export async function deleteTestCascade(testId: string): Promise<boolean> {
+export async function deleteTestCascade(testId: string, adminId?: string): Promise<boolean> {
   const deleted = await db.$transaction(async (tx) => {
-    const exists = await tx.test.findUnique({ where: { id: testId }, select: { id: true } });
+    const exists = await tx.test.findFirst({
+      where: { id: testId, ...(adminId ? { adminId } : {}) },
+      select: { id: true },
+    });
     if (!exists) return false;
     await tx.attempt.deleteMany({ where: { testId } });
     await tx.test.delete({ where: { id: testId } });

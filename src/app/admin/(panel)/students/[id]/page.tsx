@@ -17,6 +17,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { api, errorMessage, peekApi } from "@/lib/client-api";
+import { formatYearLabel } from "@/lib/academic-years";
 import { PERFORMANCE_BANDS, bandBadgeTone, bandBarClass, matchesPerformanceBand, type PerformanceBand } from "@/lib/performance-bands";
 import { Avatar, Badge, Button, Empty, LinkButton, PageHeader, Panel, Skeleton, SkeletonRows, formatDate } from "@/components/admin";
 import { AssignTestModal } from "@/components/AssignTestModal";
@@ -30,6 +31,7 @@ interface StudentDetailResponse {
     name: string;
     email: string;
     rollNo: string | null;
+    year: number | null;
     batch: string | null;
     hasDob: boolean;
     hasPassword: boolean;
@@ -186,7 +188,12 @@ export default function StudentDetailPage() {
   }
 
   const { student, stats } = data;
-  const subtitleParts = [student.email, student.rollNo ? `Roll ${student.rollNo}` : null, student.batch ? `Batch ${student.batch}` : null].filter(Boolean);
+  const subtitleParts = [
+    student.email,
+    student.rollNo ? `Roll ${student.rollNo}` : null,
+    student.year ? formatYearLabel(student.year) : null,
+    student.batch ? `Batch ${student.batch}` : null,
+  ].filter(Boolean);
 
   return (
     <>

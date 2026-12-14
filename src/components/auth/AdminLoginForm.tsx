@@ -41,14 +41,14 @@ export function AdminLoginForm({}: { active: boolean; turnstileSiteKey?: string 
     }
     // if (siteKey && !token) return fail("Please complete the verification.");
     setBusy(true);
-    const res = await postJson("/api/auth/admin/login", {
+    const res = await postJson<{ role?: "ADMIN" | "SUPER_ADMIN" }>("/api/auth/admin/login", {
       email: email.trim(),
       phone: cleanPhone,
       // ...(token ? { turnstile: token } : {}),
     });
     setBusy(false);
     if (res.ok) {
-      router.replace("/admin");
+      router.replace(res.data.role === "SUPER_ADMIN" ? "/super-admin" : "/admin");
       return;
     }
     fail(res.status === 401 ? "Invalid email or phone number." : errorMessage(res, "Sign in failed."));

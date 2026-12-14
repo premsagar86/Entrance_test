@@ -7,7 +7,7 @@ import { AnimatePresence, motion } from "motion/react";
 import { HoverMenu, HoverMenuItem } from "@/components/HoverMenu";
 import { SPRING_UI } from "@/components/motion";
 import { Logo } from "@/components/ui";
-export type Viewer = "STUDENT" | "ADMIN" | null;
+export type Viewer = "STUDENT" | "ADMIN" | "SUPER_ADMIN" | null;
 
 const LINKS = [
   { href: "#features", label: "Features" },
@@ -30,29 +30,29 @@ export function Navbar({ viewer }: { viewer: Viewer }) {
   const buttons =
     viewer === null ? (
       <>
-        <Link href="/admin/login" className="hidden h-10 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 md:inline-flex">
+        <Link href="/admin/login" className="hidden h-10 items-center rounded-lg border border-orange-200/90 bg-surface px-4 text-sm font-semibold text-slate-700 transition hover:bg-orange-50/70 md:inline-flex">
           Admin sign in
         </Link>
-        <Link href="/login" className="hidden h-10 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 sm:inline-flex">
+        <Link href="/login" className="hidden h-10 items-center rounded-lg border border-orange-200/90 bg-surface px-4 text-sm font-semibold text-slate-700 transition hover:bg-orange-50/70 sm:inline-flex">
           Sign in
         </Link>
-        <Link href="/signup" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-gradient-to-r from-brand-600 to-cyan-500 px-3 text-xs font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-cyan-600 sm:h-10 sm:px-4 sm:text-sm">
+        <Link href="/signup" className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-gradient-to-r from-brand-600 to-amber-500 px-3 text-xs font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-amber-600 sm:h-10 sm:px-4 sm:text-sm">
           Student sign up
         </Link>
       </>
     ) : (
       <Link
-        href={viewer === "ADMIN" ? "/admin" : "/dashboard"}
-        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-gradient-to-r from-brand-600 to-cyan-500 px-3 text-xs font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-cyan-600 sm:h-10 sm:px-4 sm:text-sm"
+        href={viewer === "SUPER_ADMIN" ? "/super-admin" : viewer === "ADMIN" ? "/admin" : "/dashboard"}
+        className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-gradient-to-r from-brand-600 to-amber-500 px-3 text-xs font-semibold text-white shadow-sm transition hover:from-brand-700 hover:to-amber-600 sm:h-10 sm:px-4 sm:text-sm"
       >
-        {viewer === "ADMIN" ? "Go to admin panel" : "Go to dashboard"} <ArrowRight className="h-4 w-4" />
+        {viewer === "SUPER_ADMIN" ? "Super admin dashboard" : viewer === "ADMIN" ? "Go to admin panel" : "Go to dashboard"} <ArrowRight className="h-4 w-4" />
       </Link>
     );
 
   return (
-    <header className={`sticky top-0 z-40 transition-all ${scrolled ? "border-b border-slate-200/80 bg-white/80 shadow-sm backdrop-blur-lg" : "bg-transparent"}`}>
+    <header className={`sticky top-0 z-40 transition-all ${scrolled ? "border-b border-orange-200/70 bg-[#fffaf2]/85 shadow-sm backdrop-blur-lg" : "bg-transparent"}`}>
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-4 sm:px-6">
-        <Link href="/" aria-label="Aptitude home">
+        <Link href="/" aria-label="Infonis home">
           <Logo />
         </Link>
         <nav className="hidden items-center gap-7 md:flex" aria-label="Sections">
@@ -61,7 +61,7 @@ export function Navbar({ viewer }: { viewer: Viewer }) {
               {l.label}
             </a>
           ))}
-          <HoverMenu label="Explore" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-slate-600 transition hover:bg-slate-100 hover:text-brand-600">
+          <HoverMenu label="Explore" className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-medium text-slate-600 transition hover:bg-orange-50/80 hover:text-brand-600">
             <HoverMenu label="For Students" icon={GraduationCap}>
               <HoverMenuItem label="Student sign up" href="/signup" icon={GraduationCap} />
               <HoverMenuItem label="Student sign in" href="/login" icon={GraduationCap} />

@@ -10,8 +10,8 @@ export const dynamic = "force-dynamic";
 const DAYS = 14;
 
 const ACCENTS = {
-  violet: { tile: "from-violet-600 to-indigo-500", card: "to-violet-50/70", line: "#7c3aed" },
-  blue: { tile: "from-brand-600 to-cyan-500", card: "to-brand-50/70", line: "#2563eb" },
+  violet: { tile: "from-orange-600 to-rose-500", card: "to-orange-50/70", line: "#f97316" },
+  blue: { tile: "from-brand-600 to-amber-500", card: "to-brand-50/80", line: "#ea580c" },
   emerald: { tile: "from-emerald-600 to-teal-400", card: "to-emerald-50/70", line: "#059669" },
   amber: { tile: "from-amber-500 to-orange-400", card: "to-amber-50/70", line: "#d97706" },
 } as const;
@@ -143,7 +143,7 @@ export default async function AdminHome() {
         {stats.map(({ label, value, icon: Icon, accent, series, note }, i) => {
           const total = series.reduce((s, n) => s + n, 0);
           return (
-            <SpringIn key={label} delay={i * 0.04} className={`card-hover rounded-2xl border border-white bg-gradient-to-br from-white ${ACCENTS[accent].card} p-5 shadow-[0_2px_16px_-4px_rgba(37,99,235,0.15)]`}>
+            <SpringIn key={label} delay={i * 0.04} className={`card-hover rounded-2xl border border-orange-100 bg-gradient-to-br from-surface ${ACCENTS[accent].card} p-5 shadow-[0_2px_16px_-4px_rgba(234,88,12,0.14)]`}>
               <div className="flex items-center gap-4">
                 <span className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br text-white shadow-sm ${ACCENTS[accent].tile}`}>
                   <Icon className="h-5 w-5" />
@@ -167,12 +167,12 @@ export default async function AdminHome() {
         <Panel index={4} title="Attempts, last 14 days" description={`${attemptsInWindow} tests started`} className="lg:col-span-2">
           <svg viewBox={`0 0 ${cw} ${ch}`} className="h-48 w-full sm:h-64" preserveAspectRatio="none" role="img" aria-label={`Attempts started per day: ${days.map((d, i) => `${d.label} ${attemptsPerDay[i]}`).join(", ")}`}>
             {[0.25, 0.5, 0.75].map((f) => (
-              <line key={f} x1={px} x2={cw - px} y1={py + (ch - py * 2) * f} y2={py + (ch - py * 2) * f} stroke="#e2e8f0" strokeWidth="1" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
+              <line key={f} x1={px} x2={cw - px} y1={py + (ch - py * 2) * f} y2={py + (ch - py * 2) * f} stroke="#fed7aa" strokeWidth="1" strokeDasharray="4 4" vectorEffect="non-scaling-stroke" />
             ))}
-            <path d={`${cline} L${cpts[DAYS - 1][0]} ${ch - py} L${cpts[0][0]} ${ch - py} Z`} fill="#2563eb" opacity="0.12" />
-            <path d={cline} fill="none" stroke="#2563eb" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+            <path d={`${cline} L${cpts[DAYS - 1][0]} ${ch - py} L${cpts[0][0]} ${ch - py} Z`} fill="#ea580c" opacity="0.14" />
+            <path d={cline} fill="none" stroke="#ea580c" strokeWidth="3" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
             {cpts.map(([x, y], i) => (
-              <circle key={i} cx={x} cy={y} r="4" fill="#fff" stroke="#2563eb" strokeWidth="2" vectorEffect="non-scaling-stroke">
+              <circle key={i} cx={x} cy={y} r="4" fill="#fffdf9" stroke="#ea580c" strokeWidth="2" vectorEffect="non-scaling-stroke">
                 <title>{`${days[i].label}: ${attemptsPerDay[i]}`}</title>
               </circle>
             ))}

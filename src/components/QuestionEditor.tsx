@@ -183,7 +183,7 @@ export function QuestionForm({ testId, initial, title, onSaved, onCancel }: { te
   }
 
   return (
-    <form onSubmit={save} noValidate className="space-y-4 rounded-xl border border-brand-300 bg-white p-4 shadow-[0_0_0_4px_rgba(37,99,235,0.06)]">
+    <form onSubmit={save} noValidate className="space-y-4 rounded-xl border border-brand-300 bg-surface p-4 shadow-[0_0_0_4px_rgba(234,88,12,0.08)]">
       <h3 className="font-semibold">{title}</h3>
       <Textarea label="Question" rows={3} value={text} onChange={(e) => setText(e.target.value)} error={errors.text} />
       <fieldset>

@@ -32,11 +32,12 @@ async function main() {
   const pepper = process.env.DOB_PEPPER;
   if (!pepper) throw new Error("DOB_PEPPER is not set");
   const dobHash = createHmac("sha256", pepper).update("dob:2005-01-15").digest("hex");
-  const test = await db.test.findUnique({ where: { id: testId }, select: { id: true } });
+  const test = await db.test.findUnique({ where: { id: testId }, select: { id: true, adminId: true } });
   if (!test) throw new Error("Test not found");
 
   await db.student.createMany({
     data: Array.from({ length: count }, (_, i) => ({
+      adminId: test.adminId,
       email: `load${pad(i + 1)}@example.test`,
       name: `Load Student ${pad(i + 1)}`,
       rollNo: `LOAD${pad(i + 1)}`,

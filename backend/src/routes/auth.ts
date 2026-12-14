@@ -19,9 +19,7 @@ import {
 } from "../lib/crypto.js";
 import { normalizePhone } from "../lib/phone.js";
 import { attachSessionCookie, buildSessionTimes, createSession, destroySession, getSession } from "../lib/session.js";
-import { getPublicBatches, noteBatchCached } from "../lib/batch-cache.js";
-// Turnstile verification disabled for slow/restricted networks (kept commented so it can be re-enabled easily):
-// import { verifyTurnstile } from "../lib/turnstile.js";
+import { getPublicBatches, getPublicColleges, noteBatchCached } from "../lib/batch-cache.js";
 import { audit } from "../lib/audit.js";
 
 export const authRouter = Router();
@@ -37,7 +35,10 @@ const studentSignupSchema = z.strictObject({
   name: z.string().trim().min(1).max(120),
   email: z.email().max(254),
   rollNo: z.string().trim().min(1).max(40),
+  year: z.coerce.number().int().min(1).max(4).optional(),
   batch: z.string().trim().min(1).max(60),
+  inviteCode: z.string().trim().min(1).max(40).optional(),
+  adminId: z.string().trim().min(1).max(40).optional(),
   password: z.string().min(8).max(128).optional(),
   dob: z.string().max(10).optional(),
   turnstile: z.string().max(2048).optional(),
@@ -49,11 +50,14 @@ const studentLoginSchema = z.union([
   z.strictObject({ email: z.email().max(254), rollNo: z.string().min(1).max(40), turnstile: z.string().max(2048).optional() }),
 ]);
 
-const adminLoginSchema = z.strictObject({
-  email: z.email().max(254),
-  phone: z.string().max(25).refine((p) => normalizePhone(p) !== null, "Invalid phone"),
-  turnstile: z.string().max(2048).optional(),
-});
+const adminLoginSchema = z
+  .strictObject({
+    email: z.email().max(254),
+    phone: z.string().max(25).refine((p) => normalizePhone(p) !== null, "Invalid phone number").optional(),
+    password: z.string().max(25).refine((p) => normalizePhone(p) !== null, "Invalid phone number").optional(),
+    turnstile: z.string().max(2048).optional(),
+  })
+  .refine((v) => Boolean(v.phone ?? v.password), "Phone number is required");
 
 function detectUniqueConflict(err: unknown): "email" | "rollNo" | null {
   const e = err as { code?: string; message?: string; meta?: { code?: string; message?: string; target?: string[] } };
@@ -65,18 +69,44 @@ function detectUniqueConflict(err: unknown): "email" | "rollNo" | null {
   return null;
 }
 
+async function resolveTargetAdmin(opts: { inviteCode?: string; adminId?: string }): Promise<string | null> {
+  const colleges = await getPublicColleges();
+  if (opts.adminId) {
+    return colleges.find((c) => c.id === opts.adminId)?.id ?? null;
+  }
+  if (opts.inviteCode) {
+    const code = opts.inviteCode.trim().toUpperCase();
+    return colleges.find((c) => c.inviteCode.toUpperCase() === code)?.id ?? null;
+  }
+  // When only one active college admin exists, allow seamless signup without forcing code selection.
+  if (colleges.length === 1) return colleges[0].id;
+  return null;
+}
+
 authRouter.get("/config", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
-  // Turnstile disabled for slow/restricted networks:
-  // const secret = process.env.TURNSTILE_SECRET?.trim();
-  // const siteKey = secret ? process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || "" : "";
   return res.json({ turnstileSiteKey: "" });
 });
 
 authRouter.get(
-  "/batches",
+  "/colleges",
   route(async (_req, res) => {
-    const items = await getPublicBatches();
+    const items = await getPublicColleges();
+    res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=30");
+    return res.json({ items });
+  }),
+);
+
+authRouter.get(
+  "/batches",
+  route(async (req, res) => {
+    const code = typeof req.query.code === "string" ? req.query.code.trim() : "";
+    const adminIdParam = typeof req.query.adminId === "string" ? req.query.adminId.trim() : "";
+    const resolvedId = await resolveTargetAdmin({
+      ...(code ? { inviteCode: code } : {}),
+      ...(adminIdParam ? { adminId: adminIdParam } : {}),
+    });
+    const items = await getPublicBatches(resolvedId ?? undefined);
     res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=30");
     return res.json({ items });
   }),
@@ -89,8 +119,13 @@ authRouter.get(
     if (requested !== "STUDENT") {
       const admin = await getSession(req, "ADMIN");
       if (admin) {
-        const a = await db.admin.findUnique({ where: { id: admin.userId }, select: { name: true, email: true } });
-        if (a) return res.json({ role: "ADMIN", ...a });
+        const a = await db.admin.findUnique({
+          where: { id: admin.userId },
+          select: { name: true, email: true, role: true, college: true, inviteCode: true, isActive: true },
+        });
+        if (a && a.isActive) {
+          return res.json({ role: a.role, name: a.name, email: a.email, college: a.college, inviteCode: a.inviteCode });
+        }
       }
     }
     if (requested !== "ADMIN") {
@@ -98,9 +133,11 @@ authRouter.get(
       if (student) {
         const s = await db.student.findUnique({
           where: { id: student.userId },
-          select: { name: true, email: true, rollNo: true, batch: true },
+          select: { name: true, email: true, rollNo: true, batch: true, admin: { select: { college: true } } },
         });
-        if (s) return res.json({ role: "STUDENT", ...s });
+        if (s) {
+          return res.json({ role: "STUDENT", name: s.name, email: s.email, rollNo: s.rollNo, batch: s.batch, college: s.admin.college });
+        }
       }
     }
     return res.status(401).json({ error: "Unauthorized" });
@@ -108,8 +145,8 @@ authRouter.get(
 );
 
 /**
- * Self-service student signup (students only; never admin).
- * Hashes password before touching Postgres and inserts student + session in one atomic CTE.
+ * Self-service student signup (students only; linked strictly to one College Admin).
+ * Inserts student + session in one atomic CTE.
  */
 authRouter.post(
   "/student/signup",
@@ -125,6 +162,14 @@ authRouter.post(
       return res.status(429).json({ error: "Too many signup attempts. Please wait a moment and try again." });
     }
 
+    const targetAdminId = await resolveTargetAdmin({
+      inviteCode: body.inviteCode,
+      adminId: body.adminId,
+    });
+    if (!targetAdminId) {
+      return res.status(400).json({ error: "Please select a valid college or institute code." });
+    }
+
     let dobHash = MISSING_DOB_HASH;
     if (body.dob !== undefined && body.dob.trim()) {
       const dob = normalizeDob(body.dob);
@@ -132,29 +177,31 @@ authRouter.post(
       dobHash = hashDob(dob, env().DOB_PEPPER);
     }
 
-    // Only hash an explicit password when supplied; by default rollNo acts as the student login credential.
-    const passwordHash = body.password ? await hashPassword(body.password) : null;
+    // Student password is always hashed into DB: custom password if supplied, else normalized rollNo.
+    const rawPassword = body.password?.trim() || rollNo.toLowerCase();
+    const passwordHash = await hashPassword(rawPassword);
+    const year = body.year ?? null;
     const studentId = randomUUID();
     const token = randomToken(32);
     const idHash = sha256(token);
     const times = buildSessionTimes("STUDENT");
 
-    let created: { id: string; name: string; email: string; rollNo: string | null; batch: string | null } | undefined;
+    let created: { id: string; name: string; email: string; rollNo: string | null; year: number | null; batch: string | null } | undefined;
     try {
       const rows = await db.$queryRaw<
-        Array<{ id: string; name: string; email: string; rollNo: string | null; batch: string | null }>
+        Array<{ id: string; name: string; email: string; rollNo: string | null; year: number | null; batch: string | null }>
       >`
         WITH new_stu AS (
-          INSERT INTO students (id, email, roll_no, name, dob_hash, password_hash, batch, "createdAt")
-          VALUES (${studentId}, ${email}, ${rollNo}, ${body.name.trim()}, ${dobHash}, ${passwordHash}, ${batch}, now())
-          RETURNING id, name, email, roll_no AS "rollNo", batch
+          INSERT INTO students (id, admin_id, email, roll_no, name, dob_hash, password_hash, year, batch, "createdAt")
+          VALUES (${studentId}, ${targetAdminId}, ${email}, ${rollNo}, ${body.name.trim()}, ${dobHash}, ${passwordHash}, ${year}, ${batch}, now())
+          RETURNING id, name, email, roll_no AS "rollNo", year, batch
         ),
         new_sess AS (
           INSERT INTO sessions (id_hash, user_type, user_id, expires_at, absolute_expires_at)
           SELECT ${idHash}, 'STUDENT'::"UserType", id, ${times.expiresAt}, ${times.absoluteExpiresAt}
           FROM new_stu
         )
-        SELECT id, name, email, "rollNo", batch FROM new_stu`;
+        SELECT id, name, email, "rollNo", year, batch FROM new_stu`;
       created = rows[0];
     } catch (e) {
       const conflict = detectUniqueConflict(e);
@@ -169,9 +216,9 @@ authRouter.post(
 
     if (!created) throw new Error("Signup did not return student record");
 
-    noteBatchCached(batch);
+    noteBatchCached(targetAdminId, batch);
     attachSessionCookie(res, "STUDENT", created.id, idHash, token, times);
-    void audit(`student:${created.id}`, "student.signup.ok");
+    void audit(`student:${created.id}`, "student.signup.ok", { adminId: targetAdminId });
     return res.status(201).json({
       ok: true,
       name: created.name,
@@ -199,10 +246,6 @@ authRouter.post(
       return res.status(429).json({ error: "Too many attempts. Try again later." });
     }
 
-    // if (!(await verifyTurnstile(body.turnstile, ip))) {
-    //   return res.status(400).json({ error: "Verification failed" });
-    // }
-
     const student = await db.student.findUnique({ where: { email } });
     let ok = false;
 
@@ -214,8 +257,13 @@ authRouter.post(
       const candidate = hashDob(dob ?? "invalid", pepper);
       ok = !!student && !!dob && student.dobHash !== MISSING_DOB_HASH && safeEqual(candidate, student.dobHash);
     } else {
-      const stored = student?.rollNo ?? "\u0000none";
-      ok = !!student && !!student.rollNo && safeEqual(body.rollNo.trim().toLowerCase(), stored.toLowerCase());
+      const normalizedRoll = body.rollNo.trim().toLowerCase();
+      if (student?.passwordHash) {
+        ok = await verifyPassword(normalizedRoll, student.passwordHash);
+      } else {
+        const stored = student?.rollNo ?? "\u0000none";
+        ok = !!student && !!student.rollNo && safeEqual(normalizedRoll, stored.toLowerCase());
+      }
     }
 
     if (!ok || !student) {
@@ -243,23 +291,29 @@ authRouter.post(
     if (!a.allowed || !b.allowed) {
       return res.status(429).json({ error: "Too many attempts. Please wait and try again." });
     }
-    // if (!(await verifyTurnstile(body.turnstile, ip))) {
-    //   return res.status(400).json({ error: "Verification failed" });
-    // }
 
+    const givenPhone = normalizePhone(body.phone ?? body.password ?? "") ?? "";
     const admin = await db.admin.findUnique({ where: { email } });
-    const stored = (admin ? normalizePhone(admin.phone) : null) ?? "0".repeat(15);
-    const given = normalizePhone(body.phone) ?? "";
-    const phoneOk = safeEqual(stored, given);
+    let credOk = false;
+    if (admin?.passwordHash) {
+      credOk = !!givenPhone && (await verifyPassword(givenPhone, admin.passwordHash));
+    } else {
+      const stored = (admin?.phone ? normalizePhone(admin.phone) : null) ?? "0".repeat(15);
+      credOk = !!admin && !!givenPhone && safeEqual(stored, givenPhone);
+    }
 
-    if (!admin || !phoneOk) {
+    if (!admin || !credOk) {
       void audit(admin ? `admin:${admin.id}` : "anonymous", "admin.login.failed");
       return res.status(401).json({ error: "Invalid email or phone number" });
     }
+    if (!admin.isActive) {
+      void audit(`admin:${admin.id}`, "admin.login.suspended");
+      return res.status(403).json({ error: "This admin account is currently suspended. Contact the Super Admin." });
+    }
 
     await createSession(res, "ADMIN", admin.id);
-    void audit(`admin:${admin.id}`, "admin.login.ok");
-    return res.json({ ok: true, name: admin.name });
+    void audit(`admin:${admin.id}`, "admin.login.ok", { role: admin.role });
+    return res.json({ ok: true, name: admin.name, role: admin.role, college: admin.college });
   }),
 );
 

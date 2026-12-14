@@ -122,10 +122,10 @@ export default function DocumentsPage() {
             handle(e.dataTransfer.files?.[0]);
           }}
           className={`relative overflow-hidden rounded-2xl border-2 border-dashed px-6 py-12 text-center transition-colors duration-200 ${
-            dragging ? "border-brand-500 bg-brand-50 ring-4 ring-brand-100" : "border-slate-300 bg-gradient-to-b from-white to-slate-50 hover:border-brand-300"
+            dragging ? "border-brand-500 bg-brand-50 ring-4 ring-brand-100" : "border-orange-200 bg-gradient-to-b from-surface to-orange-50/40 hover:border-brand-400"
           }`}
         >
-          <span className={`mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-600 to-cyan-500 text-white shadow-[0_12px_28px_-10px_rgba(37,99,235,0.8)] ${busy ? "" : dragging ? "" : "lp-float"}`}>
+          <span className={`mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-600 to-amber-500 text-white shadow-[0_12px_28px_-10px_rgba(234,88,12,0.75)] ${busy ? "" : dragging ? "" : "lp-float"}`}>
             {busy ? <Sparkles className="h-7 w-7 animate-pulse" /> : <FileUp className="h-7 w-7" />}
           </span>
           <p className="mt-4 text-lg font-semibold text-slate-900">{busy ? "Reading your document..." : dragging ? "Drop it here" : "Drag a file here, or choose one"}</p>

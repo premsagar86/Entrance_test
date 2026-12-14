@@ -1,4 +1,5 @@
 import { Router } from "express";
+import type { Prisma } from "@prisma/client";
 import multer from "multer";
 import { z } from "zod";
 import { db } from "../lib/db.js";
@@ -16,6 +17,7 @@ import { hit } from "../lib/rate-limit.js";
 import { MAX_UPLOAD_BYTES, UploadError, validateUpload } from "../lib/upload/validate.js";
 import { extractText } from "../lib/parsers/extract.js";
 import { emitStudentEvent } from "../lib/live-events.js";
+import { requireOwnedQuestion, requireOwnedTest } from "../lib/admin-scope.js";
 
 export const adminTestsRouter = Router();
 
@@ -49,8 +51,9 @@ const testPatchSchema = z.strictObject({
 
 const assignSchema = z.union([
   z.strictObject({ studentIds: z.array(z.string().max(40)).min(1).max(2000) }),
-  z.strictObject({ batch: z.string().min(1).max(60) }),
-  z.strictObject({ batches: z.array(z.string().min(1).max(60)).min(1).max(100) }),
+  z.strictObject({ batch: z.string().min(1).max(60), year: z.coerce.number().int().min(1).max(4).optional() }),
+  z.strictObject({ batches: z.array(z.string().min(1).max(60)).min(1).max(100), year: z.coerce.number().int().min(1).max(4).optional() }),
+  z.strictObject({ year: z.coerce.number().int().min(1).max(4) }),
   z.strictObject({ all: z.literal(true) }),
 ]);
 
@@ -85,8 +88,9 @@ const questionPatchSchema = z.strictObject({
 adminTestsRouter.get(
   "/tests",
   route(async (req, res) => {
-    await requireAdmin(req);
+    const admin = await requireAdmin(req);
     const items = await db.test.findMany({
+      where: { adminId: admin.userId },
       orderBy: { createdAt: "desc" },
       take: 200,
       include: { _count: { select: { questions: true, assignments: true, attempts: true } } },
@@ -102,6 +106,7 @@ adminTestsRouter.post(
     const b = parseJson(req, testCreateSchema);
     const t = await db.test.create({
       data: {
+        adminId: admin.userId,
         title: b.title.trim(),
         durationMin: b.durationMin,
         negativeMarking: b.negativeMarking ?? 0,
@@ -121,10 +126,10 @@ adminTestsRouter.post(
 adminTestsRouter.get(
   "/tests/:id",
   route(async (req, res) => {
-    await requireAdmin(req);
+    const admin = await requireAdmin(req);
     const id = parseParam(idSchema, req.params.id);
-    const test = await db.test.findUnique({
-      where: { id },
+    const test = await db.test.findFirst({
+      where: { id, adminId: admin.userId },
       include: { _count: { select: { questions: true, assignments: true, attempts: true } } },
     });
     if (!test) return res.status(404).json({ error: "Not found" });
@@ -138,8 +143,7 @@ adminTestsRouter.patch(
     const admin = await requireAdmin(req);
     const id = parseParam(idSchema, req.params.id);
     const b = parseJson(req, testPatchSchema);
-    const existing = await db.test.findUnique({ where: { id }, select: { startAt: true, endAt: true } });
-    if (!existing) return res.status(404).json({ error: "Not found" });
+    const existing = await requireOwnedTest(id, admin.userId);
 
     const start = b.startAt === undefined ? existing.startAt : b.startAt ? new Date(b.startAt) : null;
     const end = b.endAt === undefined ? existing.endAt : b.endAt ? new Date(b.endAt) : null;
@@ -163,9 +167,9 @@ adminTestsRouter.patch(
       if (b.status === "PUBLISHED") await syncTestTotalMarks(tx, id);
     });
     await audit(`admin:${admin.userId}`, "test.update", { id });
-    emitStudentEvent("tests", { testId: id });
+    emitStudentEvent("tests", { testId: id, adminId: admin.userId });
     if (b.holdResults !== undefined || b.showAnswers !== undefined || b.status !== undefined) {
-      emitStudentEvent("results", { testId: id });
+      emitStudentEvent("results", { testId: id, adminId: admin.userId });
     }
     return res.json({ ok: true });
   }),
@@ -177,11 +181,11 @@ adminTestsRouter.delete(
     assertSameOrigin(req);
     const admin = await requireAdmin(req);
     const id = parseParam(idSchema, req.params.id);
-    const deleted = await deleteTestCascade(id);
+    const deleted = await deleteTestCascade(id, admin.userId);
     if (!deleted) return res.status(404).json({ error: "Not found" });
     await audit(`admin:${admin.userId}`, "test.delete", { id });
-    emitStudentEvent("tests", { testId: id });
-    emitStudentEvent("results", { testId: id });
+    emitStudentEvent("tests", { testId: id, adminId: admin.userId });
+    emitStudentEvent("results", { testId: id, adminId: admin.userId });
     return res.json({ ok: true });
   }),
 );
@@ -189,8 +193,9 @@ adminTestsRouter.delete(
 adminTestsRouter.get(
   "/tests/:id/questions",
   route(async (req, res) => {
-    await requireAdmin(req);
+    const admin = await requireAdmin(req);
     const testId = parseParam(idSchema, req.params.id);
+    await requireOwnedTest(testId, admin.userId);
     const items = await db.question.findMany({ where: { testId }, orderBy: { order: "asc" } });
     return res.json({ items });
   }),
@@ -199,9 +204,9 @@ adminTestsRouter.get(
 adminTestsRouter.get(
   "/tests/:id/results",
   route(async (req, res) => {
-    await requireAdmin(req);
+    const admin = await requireAdmin(req);
     const id = parseParam(idSchema, req.params.id);
-    const data = await loadTestResults(id);
+    const data = await loadTestResults(id, admin.userId);
     if (!data) return res.status(404).json({ error: "Not found" });
     return res.json(data);
   }),
@@ -210,9 +215,9 @@ adminTestsRouter.get(
 adminTestsRouter.get(
   "/tests/:id/analytics",
   route(async (req, res) => {
-    await requireAdmin(req);
+    const admin = await requireAdmin(req);
     const id = parseParam(idSchema, req.params.id);
-    const data = await loadTestResults(id);
+    const data = await loadTestResults(id, admin.userId);
     if (!data) return res.status(404).json({ error: "Not found" });
 
     const events = await db.attemptEvent.findMany({ where: { attempt: { testId: id } }, select: { attemptId: true, type: true } });
@@ -235,7 +240,7 @@ adminTestsRouter.get(
   route(async (req, res) => {
     const admin = await requireAdmin(req);
     const id = parseParam(idSchema, req.params.id);
-    const data = await loadTestResults(id);
+    const data = await loadTestResults(id, admin.userId);
     if (!data) return res.status(404).json({ error: "Not found" });
 
     const header = ["Rank", "Name", "Email", "Roll No", "Batch", "Score", "Total", "Percentage", "Correct", "Wrong", "Skipped", "Status", "Submitted at", "Time taken (min)"];
@@ -266,19 +271,28 @@ adminTestsRouter.post(
     const admin = await requireAdmin(req);
     const testId = parseParam(idSchema, req.params.id);
     const b = parseJson(req, assignSchema, 256 * 1024);
-    if (!(await db.test.findUnique({ where: { id: testId }, select: { id: true } }))) {
-      return res.status(404).json({ error: "Not found" });
-    }
-    const where = "studentIds" in b ? { id: { in: b.studentIds } } : "batches" in b ? { batch: { in: b.batches } } : "batch" in b ? { batch: b.batch } : {};
-    const students = await db.student.findMany({ where, select: { id: true } });
+    await requireOwnedTest(testId, admin.userId);
+    const scope: Prisma.StudentWhereInput =
+      "studentIds" in b
+        ? { id: { in: b.studentIds } }
+        : "batches" in b
+          ? { batch: { in: b.batches }, ...(b.year != null ? { year: b.year } : {}) }
+          : "batch" in b
+            ? { batch: b.batch, ...(b.year != null ? { year: b.year } : {}) }
+            : "year" in b
+              ? { year: b.year }
+              : {};
+    const students = await db.student.findMany({ where: { adminId: admin.userId, ...scope }, select: { id: true } });
     const ruleUpdate =
       "all" in b
-        ? { assignAll: true, assignBatches: [] as string[] }
+        ? { assignAll: true, assignBatches: [] as string[], assignYear: null }
         : "batches" in b
-          ? { assignAll: false, assignBatches: b.batches }
+          ? { assignAll: false, assignBatches: b.batches, assignYear: b.year ?? null }
           : "batch" in b
-            ? { assignAll: false, assignBatches: [b.batch] }
-            : null;
+            ? { assignAll: false, assignBatches: [b.batch], assignYear: b.year ?? null }
+            : "year" in b
+              ? { assignAll: true, assignBatches: [] as string[], assignYear: b.year }
+              : null;
     const [r] = await Promise.all([
       db.testAssignment.createMany({
         data: students.map((s) => ({ testId, studentId: s.id })),
@@ -287,7 +301,7 @@ adminTestsRouter.post(
       ...(ruleUpdate ? [db.test.update({ where: { id: testId }, data: ruleUpdate })] : []),
     ]);
     await audit(`admin:${admin.userId}`, "test.assign", { testId, added: r.count });
-    emitStudentEvent("tests", { testId });
+    emitStudentEvent("tests", { testId, adminId: admin.userId });
     return res.json({ assigned: r.count, matched: students.length });
   }),
 );
@@ -298,7 +312,7 @@ adminTestsRouter.post(
     assertSameOrigin(req);
     const admin = await requireAdmin(req);
     const id = parseParam(idSchema, req.params.id);
-    const test = await db.test.findUnique({ where: { id }, include: { questions: true } });
+    const test = await db.test.findFirst({ where: { id, adminId: admin.userId }, include: { questions: true } });
     if (!test) return res.status(404).json({ error: "Not found" });
     if (test.status !== "DRAFT") return res.status(409).json({ error: "Already published" });
     if (test.questions.length === 0) return res.status(422).json({ error: "Add at least one question" });
@@ -316,7 +330,7 @@ adminTestsRouter.post(
     const totalMarks = test.questions.reduce((s, q) => s + q.marks, 0);
     await db.test.update({ where: { id }, data: { status: "PUBLISHED", totalMarks } });
     await audit(`admin:${admin.userId}`, "test.publish", { id, totalMarks });
-    emitStudentEvent("tests", { testId: id });
+    emitStudentEvent("tests", { testId: id, adminId: admin.userId });
     return res.json({ ok: true, totalMarks });
   }),
 );
@@ -330,13 +344,12 @@ adminTestsRouter.post(
     const rawText = readBodyText(req, 4096).trim();
     const parsed = rawText ? parseJson(req, releaseSchema, 4096) : {};
     const showAnswers = parsed.showAnswers ?? true;
-    const t = await db.test.findUnique({ where: { id }, select: { status: true } });
-    if (!t) return res.status(404).json({ error: "Not found" });
+    const t = await requireOwnedTest(id, admin.userId);
     if (t.status === "DRAFT") return res.status(409).json({ error: "Publish the test first" });
     await db.test.update({ where: { id }, data: { resultsReleasedAt: new Date(), showAnswers } });
     await audit(`admin:${admin.userId}`, "test.release", { id, showAnswers });
-    emitStudentEvent("results", { testId: id });
-    emitStudentEvent("tests", { testId: id });
+    emitStudentEvent("results", { testId: id, adminId: admin.userId });
+    emitStudentEvent("tests", { testId: id, adminId: admin.userId });
     return res.json({ ok: true, showAnswers });
   }),
 );
@@ -347,8 +360,7 @@ adminTestsRouter.post(
     assertSameOrigin(req);
     const admin = await requireAdmin(req);
     const id = parseParam(idSchema, req.params.id);
-    const t = await db.test.findUnique({ where: { id }, select: { status: true } });
-    if (!t) return res.status(404).json({ error: "Not found" });
+    const t = await requireOwnedTest(id, admin.userId);
     if (t.status === "DRAFT") return res.status(409).json({ error: "Publish the test first" });
 
     await db.test.update({ where: { id }, data: { status: "CLOSED" } });
@@ -364,8 +376,8 @@ adminTestsRouter.post(
     }
 
     await audit(`admin:${admin.userId}`, "test.stop", { id, stoppedAttempts: inProgress.length });
-    emitStudentEvent("tests", { testId: id });
-    emitStudentEvent("results", { testId: id });
+    emitStudentEvent("tests", { testId: id, adminId: admin.userId });
+    emitStudentEvent("results", { testId: id, adminId: admin.userId });
     return res.json({ ok: true, stoppedAttempts: inProgress.length });
   }),
 );
@@ -376,8 +388,8 @@ adminTestsRouter.put(
     const admin = await requireAdmin(req);
     const testId = parseParam(idSchema, req.params.id);
     const { entries } = parseJson(req, applyKeySchema);
-    const test = await db.test.findUnique({
-      where: { id: testId },
+    const test = await db.test.findFirst({
+      where: { id: testId, adminId: admin.userId },
       select: { questions: { orderBy: { order: "asc" }, select: { id: true, options: true, correctOption: true } } },
     });
     if (!test) throw new HttpError(404, "Test not found");
@@ -387,8 +399,8 @@ adminTestsRouter.put(
       await db.$transaction(plan.assign.map((a) => db.question.update({ where: { id: test.questions[a.n - 1].id }, data: { correctOption: a.option } })));
     }
     await audit(`admin:${admin.userId}`, "test.answer_key", { testId, applied: plan.assign.length });
-    emitStudentEvent("tests", { testId });
-    emitStudentEvent("results", { testId });
+    emitStudentEvent("tests", { testId, adminId: admin.userId });
+    emitStudentEvent("results", { testId, adminId: admin.userId });
     return res.json({
       applied: plan.assign.length,
       invalidOption: plan.invalidOption.map((x) => x.n),
@@ -404,8 +416,7 @@ adminTestsRouter.post(
     assertSameOrigin(req);
     const admin = await requireAdmin(req);
     const testId = parseParam(idSchema, req.params.id);
-    const exists = await db.test.findUnique({ where: { id: testId }, select: { id: true } });
-    if (!exists) throw new HttpError(404, "Test not found");
+    await requireOwnedTest(testId, admin.userId);
 
     const limit = await hit(`doc:key:${admin.userId}`, { limit: 30, windowMs: 60 * 60_000 });
     if (!limit.allowed) throw new HttpError(429, "Too many uploads. Try again later.");
@@ -436,8 +447,7 @@ adminTestsRouter.post(
   route(async (req, res) => {
     const admin = await requireAdmin(req);
     const b = parseJson(req, questionCreateSchema);
-    const test = await db.test.findUnique({ where: { id: b.testId }, select: { id: true } });
-    if (!test) return res.status(404).json({ error: "Test not found" });
+    await requireOwnedTest(b.testId, admin.userId);
 
     const q = await db.$transaction(async (tx) => {
       const last = await tx.question.findFirst({ where: { testId: b.testId }, orderBy: { order: "desc" }, select: { order: true } });
@@ -458,8 +468,8 @@ adminTestsRouter.post(
     });
     clearOptionCountsCache();
     await audit(`admin:${admin.userId}`, "question.create", { id: q.id });
-    emitStudentEvent("tests", { testId: b.testId });
-    emitStudentEvent("results", { testId: b.testId });
+    emitStudentEvent("tests", { testId: b.testId, adminId: admin.userId });
+    emitStudentEvent("results", { testId: b.testId, adminId: admin.userId });
     return res.status(201).json({ id: q.id });
   }),
 );
@@ -470,8 +480,7 @@ adminTestsRouter.patch(
     const admin = await requireAdmin(req);
     const id = parseParam(idSchema, req.params.id);
     const b = parseJson(req, questionPatchSchema);
-    const q = await db.question.findUnique({ where: { id } });
-    if (!q) return res.status(404).json({ error: "Not found" });
+    const q = await requireOwnedQuestion(id, admin.userId);
 
     const optCount = (b.options ?? (q.options as unknown[])).length;
     const correct = b.correctOption === undefined ? q.correctOption : b.correctOption;
@@ -484,8 +493,8 @@ adminTestsRouter.patch(
     });
     clearOptionCountsCache();
     await audit(`admin:${admin.userId}`, "question.update", { id });
-    emitStudentEvent("tests", { testId: q.testId });
-    emitStudentEvent("results", { testId: q.testId });
+    emitStudentEvent("tests", { testId: q.testId, adminId: admin.userId });
+    emitStudentEvent("results", { testId: q.testId, adminId: admin.userId });
     return res.json({ ok: true });
   }),
 );
@@ -496,8 +505,7 @@ adminTestsRouter.delete(
     assertSameOrigin(req);
     const admin = await requireAdmin(req);
     const id = parseParam(idSchema, req.params.id);
-    const q = await db.question.findUnique({ where: { id }, select: { id: true, testId: true } });
-    if (!q) return res.status(404).json({ error: "Not found" });
+    const q = await requireOwnedQuestion(id, admin.userId);
 
     await db.$transaction(async (tx) => {
       await tx.question.delete({ where: { id } });
@@ -505,8 +513,8 @@ adminTestsRouter.delete(
     });
     clearOptionCountsCache();
     await audit(`admin:${admin.userId}`, "question.delete", { id });
-    emitStudentEvent("tests", { testId: q.testId });
-    emitStudentEvent("results", { testId: q.testId });
+    emitStudentEvent("tests", { testId: q.testId, adminId: admin.userId });
+    emitStudentEvent("results", { testId: q.testId, adminId: admin.userId });
     return res.json({ ok: true });
   }),
 );
