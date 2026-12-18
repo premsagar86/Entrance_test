@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  Trash2,
   Users,
   X,
 } from "lucide-react";
@@ -148,6 +149,21 @@ export default function SuperAdminDashboardPage() {
       return;
     }
     toast(next ? `${row.college} (${row.name}) activated.` : `${row.college} (${row.name}) suspended.`);
+    void load();
+  }
+
+  async function deleteAdmin(row: AdminRow) {
+    const ok = window.confirm(
+      `Permanently delete ${row.name} (${row.college})?\n\nThis also deletes all of their students, tests, results and documents. This cannot be undone.`,
+    );
+    if (!ok) return;
+    const res = await api("DELETE", `/api/super-admin/admins/${row.id}`);
+    if (!res.ok) {
+      toast(errorMessage(res), "error");
+      return;
+    }
+    toast(`${row.college} (${row.name}) deleted.`);
+    setExpandedId((prev) => (prev === row.id ? null : prev));
     void load();
   }
 
@@ -323,6 +339,9 @@ export default function SuperAdminDashboardPage() {
                           <Button small variant="ghost" onClick={() => void toggleActive(a)} className={a.isActive ? "text-amber-700 hover:bg-amber-50" : "text-emerald-700 hover:bg-emerald-50"}>
                             {a.isActive ? <><PauseCircle className="h-3.5 w-3.5" /> Suspend</> : <><PlayCircle className="h-3.5 w-3.5" /> Activate</>}
                           </Button>
+                          <Button small variant="ghost" onClick={() => void deleteAdmin(a)} className="text-red-600 hover:bg-red-50">
+                            <Trash2 className="h-3.5 w-3.5" /> Delete
+                          </Button>
                         </div>
                       </div>
                     );
@@ -403,6 +422,15 @@ export default function SuperAdminDashboardPage() {
                                     className={a.isActive ? "text-amber-700 hover:bg-amber-50" : "text-emerald-700 hover:bg-emerald-50"}
                                   >
                                     {a.isActive ? "Suspend" : "Activate"}
+                                  </Button>
+                                  <Button
+                                    small
+                                    variant="ghost"
+                                    onClick={() => void deleteAdmin(a)}
+                                    aria-label={`Delete ${a.name}`}
+                                    className="text-red-600 hover:bg-red-50"
+                                  >
+                                    <Trash2 className="h-3.5 w-3.5" />
                                   </Button>
                                   <button
                                     type="button"

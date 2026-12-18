@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import { getViewerProfile } from "@/lib/backend";
-import { Navbar, type Viewer } from "@/components/landing/Navbar";
+import { Navbar } from "@/components/landing/Navbar";
+import type { Viewer } from "@/components/landing/viewer";
 import { Hero } from "@/components/landing/Hero";
-import { Audience, Banner, Faq, Features, FinalCta, Footer, Highlights, HowItWorks } from "@/components/landing/Sections";
+import { Faq, Features, FinalCta, Footer, HowItWorks, TrustStrip } from "@/components/landing/Sections";
 
 export const dynamic = "force-dynamic";
 
@@ -18,11 +19,9 @@ export default async function Home() {
       <Navbar viewer={viewer} />
       <main>
         <Hero viewer={viewer} />
-        <Banner viewer={viewer} />
-        <Highlights />
+        <TrustStrip />
         <HowItWorks />
         <Features />
-        <Audience viewer={viewer} />
         <Faq />
         <FinalCta viewer={viewer} />
       </main>

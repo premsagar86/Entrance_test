@@ -43,6 +43,7 @@ export function StudentSignupForm({ onSwitchToSignIn }: { onSwitchToSignIn: () =
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [rollNo, setRollNo] = useState("");
+  const [dob, setDob] = useState("");
   const [selectedYear, setSelectedYear] = useState("");
   const [batches, setBatches] = useState<string[]>(DEFAULT_BATCHES);
   const [selectedBatch, setSelectedBatch] = useState("");
@@ -99,6 +100,7 @@ export function StudentSignupForm({ onSwitchToSignIn }: { onSwitchToSignIn: () =
     if (colleges.length > 1 && !selectedAdminId) return fail("Please select your college.");
     if (!name.trim()) return fail("Please enter your full name.");
     if (!rollNo.trim()) return fail("Please enter your roll number.");
+    if (!dob) return fail("Please enter your date of birth.");
     if (!selectedYear) return fail("Please select your year.");
     if (!selectedBatch.trim()) return fail("Please select your batch.");
 
@@ -107,6 +109,7 @@ export function StudentSignupForm({ onSwitchToSignIn }: { onSwitchToSignIn: () =
       name: name.trim(),
       email: email.trim(),
       rollNo: rollNo.trim(),
+      dob,
       year: Number(selectedYear),
       batch: selectedBatch.trim(),
       ...(selectedAdminId ? { adminId: selectedAdminId } : urlCode ? { inviteCode: urlCode } : {}),
@@ -193,9 +196,22 @@ export function StudentSignupForm({ onSwitchToSignIn }: { onSwitchToSignIn: () =
           autoComplete="off"
           maxLength={40}
           required
-          hint="Used as your login password."
+          hint="Your roll number is your login ID."
           value={rollNo}
           onChange={(e) => setRollNo(e.target.value)}
+        />
+      </div>
+
+      <div className="stg" style={stg(3)}>
+        <FloatField
+          label="Date of birth"
+          alwaysFloat
+          type="date"
+          autoComplete="bday"
+          required
+          hint="Your date of birth is your login password."
+          value={dob}
+          onChange={(e) => setDob(e.target.value)}
         />
       </div>
 

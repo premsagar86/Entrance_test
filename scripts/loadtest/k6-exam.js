@@ -70,7 +70,7 @@ export default function (data) {
 
   const login = http.post(
     `${BASE}/api/auth/student/login`,
-    JSON.stringify({ email: `load${pad(n)}@example.test`, rollNo: `LOAD${pad(n)}`, turnstile: TOKEN }),
+    JSON.stringify({ rollNo: `LOAD${pad(n)}`, dob: "2005-01-15", turnstile: TOKEN }),
     { headers, tags: { name: "login" } },
   );
   if (!check(login, { "login 200": (r) => r.status === 200 })) return void completed.add(false);

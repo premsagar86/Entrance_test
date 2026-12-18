@@ -7,6 +7,8 @@ import { audit } from "../lib/audit.js";
 import { normalizePhone } from "../lib/phone.js";
 import { hashPassword } from "../lib/crypto.js";
 import { invalidateCollegesCache } from "../lib/batch-cache.js";
+import { deleteStored } from "../lib/storage.js";
+import { clearOptionCountsCache } from "../lib/question-cache.js";
 import {
   generateInviteCode,
   loadAdminTestsSummary,
@@ -157,5 +159,51 @@ superAdminRouter.patch(
       }
       throw e;
     }
+  }),
+);
+
+/** Permanently deletes a college admin and everything they own (students, tests, attempts, documents). */
+superAdminRouter.delete(
+  "/admins/:id",
+  route(async (req, res) => {
+    assertSameOrigin(req);
+    const actor = await requireSuperAdmin(req);
+    const id = parseParam(idSchema, req.params.id);
+
+    const existing = await db.admin.findFirst({
+      where: { id, role: "ADMIN" },
+      select: { id: true, college: true, email: true },
+    });
+    if (!existing) throw new HttpError(404, "Not found");
+
+    const docPaths = await db.$transaction(
+      async (tx) => {
+        const students = await tx.student.findMany({ where: { adminId: id }, select: { id: true } });
+        const studentIds = students.map((s) => s.id);
+        const docs = await tx.document.findMany({ where: { uploadedBy: id }, select: { path: true } });
+
+        await tx.attempt.deleteMany({ where: { OR: [{ test: { adminId: id } }, { student: { adminId: id } }] } });
+        await tx.test.deleteMany({ where: { adminId: id } }); // questions + assignments cascade
+        await tx.student.deleteMany({ where: { adminId: id } });
+        await tx.document.deleteMany({ where: { uploadedBy: id } });
+        await tx.session.deleteMany({ where: { userType: "ADMIN", userId: id } });
+        if (studentIds.length > 0) {
+          await tx.session.deleteMany({ where: { userType: "STUDENT", userId: { in: studentIds } } });
+        }
+        await tx.admin.delete({ where: { id } }); // otp codes cascade
+        return docs.map((d) => d.path);
+      },
+      { timeout: 60_000, maxWait: 10_000 },
+    );
+
+    for (const path of docPaths) await deleteStored(path).catch(() => {});
+    clearOptionCountsCache();
+    invalidateCollegesCache();
+    await audit(`superadmin:${actor.userId}`, "superadmin.admin_delete", {
+      targetAdminId: id,
+      college: existing.college,
+      email: existing.email,
+    });
+    return res.json({ ok: true });
   }),
 );

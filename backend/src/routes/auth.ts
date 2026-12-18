@@ -40,15 +40,15 @@ const studentSignupSchema = z.strictObject({
   inviteCode: z.string().trim().min(1).max(40).optional(),
   adminId: z.string().trim().min(1).max(40).optional(),
   password: z.string().min(8).max(128).optional(),
-  dob: z.string().max(10).optional(),
+  dob: z.string().max(10),
   turnstile: z.string().max(2048).optional(),
 });
 
-const studentLoginSchema = z.union([
-  z.strictObject({ email: z.email().max(254), password: z.string().min(1).max(128), turnstile: z.string().max(2048).optional() }),
-  z.strictObject({ email: z.email().max(254), dob: z.string().max(10), turnstile: z.string().max(2048).optional() }),
-  z.strictObject({ email: z.email().max(254), rollNo: z.string().min(1).max(40), turnstile: z.string().max(2048).optional() }),
-]);
+const studentLoginSchema = z.strictObject({
+  rollNo: z.string().trim().min(1).max(40),
+  dob: z.string().max(10),
+  turnstile: z.string().max(2048).optional(),
+});
 
 const adminLoginSchema = z
   .strictObject({
@@ -169,13 +169,15 @@ authRouter.post(
     if (!targetAdminId) {
       return res.status(400).json({ error: "Please select a valid college or institute code." });
     }
-
-    let dobHash = MISSING_DOB_HASH;
-    if (body.dob !== undefined && body.dob.trim()) {
-      const dob = normalizeDob(body.dob);
-      if (!dob) return res.status(400).json({ error: "Invalid date of birth" });
-      dobHash = hashDob(dob, env().DOB_PEPPER);
+    // The college list is cached for a few seconds per instance; re-check so a suspended/deleted admin never gains students.
+    const stillActive = await db.admin.findFirst({ where: { id: targetAdminId, role: "ADMIN", isActive: true }, select: { id: true } });
+    if (!stillActive) {
+      return res.status(400).json({ error: "This college is not accepting signups right now." });
     }
+
+    const dob = normalizeDob(body.dob);
+    if (!dob) return res.status(400).json({ error: "Invalid date of birth" });
+    const dobHash = hashDob(dob, env().DOB_PEPPER);
 
     // Student password is always hashed into DB: custom password if supplied, else normalized rollNo.
     const rawPassword = body.password?.trim() || rollNo.toLowerCase();
@@ -234,45 +236,31 @@ authRouter.post(
   route(async (req, res) => {
     const ip = clientIp(req);
     const body = parseJson(req, studentLoginSchema);
-    const email = body.email.trim().toLowerCase();
+    const rollNo = body.rollNo.trim();
+    const failKey = `stu:fail:${rollNo.toLowerCase()}`;
 
     if (!memHit(`stu:ip:${ip}`, IP_LIMIT, WINDOW)) {
       res.setHeader("Retry-After", "60");
       return res.status(429).json({ error: "Too many attempts. Try again later." });
     }
-    const retrySec = memRetryAfterSec(`stu:fail:${email}`, EMAIL_LIMIT);
+    const retrySec = memRetryAfterSec(failKey, EMAIL_LIMIT);
     if (retrySec > 0) {
       res.setHeader("Retry-After", String(retrySec));
       return res.status(429).json({ error: "Too many attempts. Try again later." });
     }
 
-    const student = await db.student.findUnique({ where: { email } });
-    let ok = false;
-
-    if ("password" in body) {
-      ok = !!student && !!student.passwordHash && (await verifyPassword(body.password, student.passwordHash));
-    } else if ("dob" in body) {
-      const pepper = env().DOB_PEPPER;
-      const dob = normalizeDob(body.dob);
-      const candidate = hashDob(dob ?? "invalid", pepper);
-      ok = !!student && !!dob && student.dobHash !== MISSING_DOB_HASH && safeEqual(candidate, student.dobHash);
-    } else {
-      const normalizedRoll = body.rollNo.trim().toLowerCase();
-      if (student?.passwordHash) {
-        ok = await verifyPassword(normalizedRoll, student.passwordHash);
-      } else {
-        const stored = student?.rollNo ?? "\u0000none";
-        ok = !!student && !!student.rollNo && safeEqual(normalizedRoll, stored.toLowerCase());
-      }
-    }
+    const student = await db.student.findUnique({ where: { rollNo } });
+    const dob = normalizeDob(body.dob);
+    const candidate = hashDob(dob ?? "invalid", env().DOB_PEPPER);
+    const ok = !!student && !!dob && student.dobHash !== MISSING_DOB_HASH && safeEqual(candidate, student.dobHash);
 
     if (!ok || !student) {
-      memHit(`stu:fail:${email}`, EMAIL_LIMIT, WINDOW);
+      memHit(failKey, EMAIL_LIMIT, WINDOW);
       void audit("anonymous", "student.login.failed");
       return res.status(401).json({ error: "Invalid credentials" });
     }
 
-    memClearKey(`stu:fail:${email}`);
+    memClearKey(failKey);
     await createSession(res, "STUDENT", student.id);
     void audit(`student:${student.id}`, "student.login.ok");
     return res.json({ ok: true, name: student.name });

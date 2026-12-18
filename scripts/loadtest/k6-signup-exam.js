@@ -58,16 +58,16 @@ export default function (data) {
 
   const signup = http.post(
     `${BASE}/api/auth/student/signup`,
-    JSON.stringify({ name: `Student ${pad(n)}`, email, rollNo, batch: "CSE-A" }),
+    JSON.stringify({ name: `Student ${pad(n)}`, email, rollNo, dob: "2005-01-15", batch: "CSE-A" }),
     { headers, tags: { name: "signup" } },
   );
   if (!check(signup, { "signup 201": (r) => r.status === 201 })) return void completed.add(false);
 
-  // Verify sign-in right after signup under concurrent load using rollNo as password.
+  // Verify sign-in right after signup under concurrent load using rollNo + DOB.
   if (__ENV.VERIFY_LOGIN !== "0") {
     const login = http.post(
       `${BASE}/api/auth/student/login`,
-      JSON.stringify({ email, rollNo }),
+      JSON.stringify({ rollNo, dob: "2005-01-15" }),
       { headers, tags: { name: "login" } },
     );
     if (!check(login, { "login 200": (r) => r.status === 200 })) return void completed.add(false);

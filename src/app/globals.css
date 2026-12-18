@@ -176,11 +176,9 @@ html:has(.landing) { scroll-behavior: smooth; }
   background-repeat: no-repeat;
 }
 .lp-float { animation: lp-float 6s ease-in-out infinite; }
-.lp-drift { animation: lp-drift 11s ease-in-out infinite; }
 @keyframes lp-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
-@keyframes lp-drift { 0%, 100% { transform: translate(0, 0) rotate(0deg); } 50% { transform: translate(10px, -14px) rotate(8deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .lp-float, .lp-drift { animation: none !important; }
+  .lp-float { animation: none !important; }
   html:has(.landing) { scroll-behavior: auto; }
 }
 
