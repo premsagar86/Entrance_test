@@ -106,6 +106,7 @@ studentRouter.get(
         startAt: true,
         endAt: true,
         holdResults: true,
+        showAnswers: true,
         resultsReleasedAt: true,
         tabSwitchGuard: true,
         _count: { select: { questions: true } },
@@ -146,6 +147,7 @@ studentRouter.get(
         maxWarnings: MAX_TAB_WARNINGS,
         tabSwitchGuard: test.tabSwitchGuard,
         resultVisible: visible,
+        showAnswers: visible && test.showAnswers,
         score: visible ? a?.score ?? null : null,
       };
     });

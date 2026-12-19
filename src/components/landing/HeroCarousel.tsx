@@ -173,9 +173,21 @@ export function HeroCarousel() {
 
 function Feature({ slide, first }: { slide: FeatureSlide; first: boolean }) {
   const Icon = ICONS[slide.icon];
+  if (slide.image) {
+    return (
+      <div className="relative flex h-full items-end overflow-hidden bg-slate-950 text-white">
+        <Image src={slide.image} alt="" fill sizes="100vw" priority={first} className="object-cover object-center" />
+        <div aria-hidden className="absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-slate-950/85 via-slate-950/45 to-transparent" />
+        <div className="relative mx-auto w-full max-w-6xl px-6 pb-14 sm:px-10 sm:pb-16">
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-300">{slide.eyebrow}</p>
+          <h2 className="mt-2 max-w-3xl text-3xl font-extrabold leading-[1.08] tracking-tight sm:text-4xl lg:text-5xl">{slide.title}</h2>
+          <p className="mt-3 max-w-xl text-base leading-relaxed text-slate-200 sm:text-lg">{slide.text}</p>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="relative flex h-full items-center overflow-hidden bg-gradient-to-br from-slate-900 via-slate-900 to-brand-700 text-white">
-      {slide.image && <Image src={slide.image} alt="" fill sizes="100vw" priority={first} className="object-cover opacity-40" />}
       <div aria-hidden className="absolute -right-24 -top-24 h-96 w-96 rounded-full bg-brand-500/30 blur-3xl" />
       <div aria-hidden className="absolute -bottom-32 left-1/4 h-80 w-80 rounded-full bg-amber-400/20 blur-3xl" />
       <Icon aria-hidden className="absolute right-[8%] top-1/2 hidden h-64 w-64 -translate-y-1/2 text-white/10 md:block lg:h-80 lg:w-80" strokeWidth={1} />

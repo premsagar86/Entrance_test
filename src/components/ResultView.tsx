@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, CheckCircle2, ChevronDown, Clock, Eye, MinusCircle, PartyPopper, XCircle } from "lucide-react";
+import { ArrowLeft, BookOpen, CheckCircle2, ChevronDown, Clock, Eye, MinusCircle, PartyPopper, XCircle } from "lucide-react";
 import { motion } from "motion/react";
 import { api, errorMessage, peekApi } from "@/lib/client-api";
 import { countReviewOutcomes, filterReviewItems, formatOptionLabel, type ReviewFilter } from "@/lib/answer-review";
@@ -48,6 +48,8 @@ export function ResultView({ attemptId }: { attemptId: string }) {
   const [filter, setFilter] = useState<ReviewFilter>("all");
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
   const [expandAll, setExpandAll] = useState(false);
+  const reviewRef = useRef<HTMLDivElement>(null);
+  const hashHandled = useRef(false);
 
   const refresh = useCallback(() => {
     api<Result>("GET", `/api/student/attempts/${attemptId}/result`).then((res) => {
@@ -78,6 +80,26 @@ export function ResultView({ attemptId }: { attemptId: string }) {
     const id = requestAnimationFrame(() => setDrawn(true));
     return () => cancelAnimationFrame(id);
   }, [data]);
+
+  const openPaperExplanation = useCallback(() => {
+    if (data?.review) {
+      setFilter("all");
+      setExpandAll(true);
+      setExpanded({});
+    }
+    requestAnimationFrame(() => {
+      reviewRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  }, [data?.review]);
+
+  useEffect(() => {
+    if (!data?.released || hashHandled.current) return;
+    if (typeof window !== "undefined" && window.location.hash === "#paper-explanation") {
+      hashHandled.current = true;
+      const id = requestAnimationFrame(() => openPaperExplanation());
+      return () => cancelAnimationFrame(id);
+    }
+  }, [data?.released, openPaperExplanation]);
 
   const back = (
     <Link href="/results" className="group inline-flex items-center gap-1.5 text-sm font-medium text-slate-500 transition hover:text-brand-600">
@@ -175,10 +197,23 @@ export function ResultView({ attemptId }: { attemptId: string }) {
           </div>
           <div>
             <p className="label-mono text-slate-500">Your score</p>
-            <p className="mt-1 font-mono text-5xl font-bold tracking-tight text-slate-900">
-              <CountUp value={data.score ?? 0} />
-              <span className="text-2xl text-slate-400"> / {data.totalMarks}</span>
-            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-3">
+              <p className="font-mono text-5xl font-bold tracking-tight text-slate-900">
+                <CountUp value={data.score ?? 0} />
+                <span className="text-2xl text-slate-400"> / {data.totalMarks}</span>
+              </p>
+              <button
+                type="button"
+                onClick={openPaperExplanation}
+                className={`inline-flex h-10 items-center gap-2 rounded-xl border px-4 text-sm font-semibold transition ${
+                  data.review
+                    ? "border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100"
+                    : "border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                <BookOpen className="h-4 w-4" /> Paper explanation
+              </button>
+            </div>
             {great && (
               <motion.p initial={{ opacity: 0, scale: 0.85 }} animate={{ opacity: 1, scale: 1 }} transition={SPRING_UI} className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-700 ring-1 ring-emerald-200">
                 <PartyPopper className="h-4 w-4" /> Great work!
@@ -204,11 +239,12 @@ export function ResultView({ attemptId }: { attemptId: string }) {
             { key: "correct", label: "Correct", count: counts.correct, tone: "bg-emerald-600 text-white" },
           ];
           return (
-            <Panel
-              index={1}
-              title="Answer & mistake review"
-              description="Compare what you picked with the correct answer for every question."
-            >
+            <div ref={reviewRef} id="paper-explanation" className="scroll-mt-6">
+              <Panel
+                index={1}
+                title="Paper explanation & answer review"
+                description="Compare what you picked with the correct answer and explanation for every question."
+              >
               <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Filter answers by result">
                   {filterTabs.map((t) => {
@@ -374,15 +410,18 @@ export function ResultView({ attemptId }: { attemptId: string }) {
                   })}
                 </ol>
               )}
-            </Panel>
+              </Panel>
+            </div>
           );
         })()
       ) : (
-        <Panel index={1} className="border-slate-200 bg-slate-50/60">
-          <p className="text-sm text-slate-600">
-            Detailed question-by-question answer review is not enabled for this test yet. Once your administrator enables answer review, your selected answers and mistakes will appear here.
-          </p>
-        </Panel>
+        <div ref={reviewRef} id="paper-explanation" className="scroll-mt-6">
+          <Panel index={1} className="border-slate-200 bg-slate-50/60">
+            <p className="text-sm text-slate-600">
+              Detailed question-by-question paper explanation is not enabled for this test yet. Once your administrator enables answer review, your selected answers, correct answers, and explanations will appear here.
+            </p>
+          </Panel>
+        </div>
       )}
     </div>
   );
