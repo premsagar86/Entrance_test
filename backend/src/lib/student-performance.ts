@@ -26,7 +26,7 @@ export interface StudentPerformanceQuery {
 
 export interface StudentPerformanceRow {
   id: string;
-  email: string;
+  email: string | null;
   name: string;
   rollNo: string | null;
   year: number | null;
@@ -142,7 +142,7 @@ function buildCte(adminId: string, q: string, year: YearFilter | undefined, batc
       WHERE admin_id = ${adminId}
         ${yearClause}
         ${batchClause}
-        ${hasQ ? Prisma.sql`AND (email ILIKE ${needle} OR name ILIKE ${needle} OR COALESCE(roll_no, '') ILIKE ${needle})` : Prisma.sql``}
+        ${hasQ ? Prisma.sql`AND (COALESCE(email, '') ILIKE ${needle} OR name ILIKE ${needle} OR COALESCE(roll_no, '') ILIKE ${needle})` : Prisma.sql``}
     ),
     attempt_pcts AS (
       SELECT
@@ -267,7 +267,7 @@ export async function queryStudentPerformancePage(opts: StudentPerformanceQuery)
     db.$queryRaw<
       Array<{
         id: string;
-        email: string;
+        email: string | null;
         name: string;
         rollNo: string | null;
         year: number | null;
@@ -359,7 +359,7 @@ export async function queryAllFilteredStudentRows(opts: Omit<StudentPerformanceQ
   const rawRows = await db.$queryRaw<
     Array<{
       id: string;
-      email: string;
+      email: string | null;
       name: string;
       rollNo: string | null;
       year: number | null;

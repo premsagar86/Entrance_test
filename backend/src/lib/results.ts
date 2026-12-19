@@ -8,7 +8,7 @@ export interface ResultRow {
   attemptId: string;
   studentId: string;
   name: string;
-  email: string;
+  email: string | null;
   rollNo: string | null;
   batch: string | null;
   score: number;
@@ -27,7 +27,7 @@ export interface ResultRow {
 export interface PersonRow {
   studentId: string;
   name: string;
-  email: string;
+  email: string | null;
   rollNo: string | null;
   batch: string | null;
   attemptId?: string;

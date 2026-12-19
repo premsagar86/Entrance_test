@@ -7,18 +7,18 @@ export const MAX_IMPORT_BYTES = 1_000_000;
 export const MAX_IMPORT_ROWS = 2000;
 
 const rowSchema = z.object({
-  email: z.email().max(254),
+  email: z.email().max(254).optional(),
   name: z.string().min(1).max(120),
-  rollNo: z.string().max(40).optional(),
-  batch: z.string().max(60).optional(),
+  rollNo: z.string().min(1).max(40),
+  batch: z.string().min(1).max(60),
 });
 
 export interface ParsedStudentRow {
-  email: string;
+  email: string | null;
   name: string;
-  rollNo: string | null;
+  rollNo: string;
   year: AcademicYear | null;
-  batch: string | null;
+  batch: string;
   dobHash: string;
 }
 
@@ -28,12 +28,12 @@ export interface ImportParseResult {
 }
 
 const ALIASES = {
-  email: ["email", "emailaddress", "mail"],
   name: ["name", "fullname", "studentname"],
-  dob: ["dob", "dateofbirth", "birthdate"],
   rollNo: ["rollno", "rollnumber", "roll", "regno", "registrationnumber"],
+  dob: ["dob", "dateofbirth", "birthdate"],
+  batch: ["section", "batch", "group", "class", "sec"],
   year: ["year", "academicyear", "yr", "studyyear"],
-  batch: ["batch", "group", "section", "class"],
+  email: ["email", "emailaddress", "mail"],
 } as const;
 
 export function parseStudentImportCsv(text: string, pepper: string): ImportParseResult {
@@ -51,17 +51,18 @@ export function parseStudentImportCsv(text: string, pepper: string): ImportParse
   };
 
   const idx = {
-    email: col(ALIASES.email),
     name: col(ALIASES.name),
-    dob: col(ALIASES.dob),
     rollNo: col(ALIASES.rollNo),
-    year: col(ALIASES.year),
+    dob: col(ALIASES.dob),
     batch: col(ALIASES.batch),
+    year: col(ALIASES.year),
+    email: col(ALIASES.email),
   };
 
-  if (idx.email < 0) throw new Error("Missing column: email");
   if (idx.name < 0) throw new Error("Missing column: name");
-  if (idx.dob < 0 && idx.rollNo < 0) throw new Error("Missing column: dob or rollNo");
+  if (idx.rollNo < 0) throw new Error("Missing column: roll no");
+  if (idx.dob < 0) throw new Error("Missing column: dob");
+  if (idx.batch < 0) throw new Error("Missing column: section");
 
   const seen = new Set<string>();
   const seenRoll = new Set<string>();
@@ -71,23 +72,19 @@ export function parseStudentImportCsv(text: string, pepper: string): ImportParse
   rows.slice(1).forEach((r, i) => {
     const line = i + 2;
     const cell = (c: number) => (c >= 0 ? (r[c] ?? "").trim() : "");
+    const rawEmail = cell(idx.email).toLowerCase();
     const parsed = rowSchema.safeParse({
-      email: cell(idx.email).toLowerCase(),
+      ...(rawEmail ? { email: rawEmail } : {}),
       name: cell(idx.name),
-      rollNo: cell(idx.rollNo) || undefined,
-      batch: cell(idx.batch) || undefined,
+      rollNo: cell(idx.rollNo),
+      batch: cell(idx.batch),
     });
-    if (!parsed.success) return errors.push({ row: line, error: "Invalid email/name/field" });
+    if (!parsed.success) return errors.push({ row: line, error: "Invalid name, roll no, section, or email" });
 
     const rawDob = cell(idx.dob);
-    let dobHash = MISSING_DOB_HASH;
-    if (rawDob) {
-      const dob = parseImportDob(rawDob);
-      if (!dob) return errors.push({ row: line, error: "DOB must be YYYY-MM-DD or DD-MM-YYYY" });
-      dobHash = hashDob(dob, pepper);
-    } else if (!parsed.data.rollNo) {
-      return errors.push({ row: line, error: "Provide DOB or roll number" });
-    }
+    const dob = parseImportDob(rawDob);
+    if (!dob) return errors.push({ row: line, error: "DOB must be YYYY-MM-DD or DD-MM-YYYY" });
+    const dobHash = hashDob(dob, pepper);
 
     const rawYear = cell(idx.year);
     let year: AcademicYear | null = null;
@@ -97,11 +94,11 @@ export function parseStudentImportCsv(text: string, pepper: string): ImportParse
     }
 
     const { email, name, rollNo, batch } = parsed.data;
-    if (seen.has(email)) return errors.push({ row: line, error: "Duplicate email in file" });
-    if (rollNo && seenRoll.has(rollNo.toLowerCase())) return errors.push({ row: line, error: "Duplicate roll no in file" });
-    seen.add(email);
-    if (rollNo) seenRoll.add(rollNo.toLowerCase());
-    valid.push({ email, name, rollNo: rollNo ?? null, year, batch: batch ?? null, dobHash });
+    if (email && seen.has(email)) return errors.push({ row: line, error: "Duplicate email in file" });
+    if (seenRoll.has(rollNo.toLowerCase())) return errors.push({ row: line, error: "Duplicate roll no in file" });
+    if (email) seen.add(email);
+    seenRoll.add(rollNo.toLowerCase());
+    valid.push({ email: email ?? null, name, rollNo, year, batch, dobHash });
   });
 
   return { valid, errors };

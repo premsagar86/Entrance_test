@@ -73,7 +73,7 @@ model Student {
   id           String           @id @default(cuid())
   adminId      String           @map("admin_id")
   admin        Admin            @relation(fields: [adminId], references: [id])
-  email        String           @unique
+  email        String?          @unique
   rollNo       String?          @unique @map("roll_no")
   name         String
   dobHash      String           @default("none") @map("dob_hash") // HMAC(DOB, pepper) or "none"

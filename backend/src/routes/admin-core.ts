@@ -5,7 +5,7 @@ import { env } from "../lib/env.js";
 import { HttpError, assertSameOrigin, requireAdmin } from "../lib/auth.js";
 import { parseJson, parseParam, readBodyText, route } from "../lib/http.js";
 import { audit } from "../lib/audit.js";
-import { MISSING_DOB_HASH, hashDob, hashPassword, normalizeDob, parseImportDob } from "../lib/crypto.js";
+import { MISSING_DOB_HASH, hashDob, hashPassword, parseImportDob } from "../lib/crypto.js";
 import { MAX_IMPORT_BYTES, parseStudentImportCsv } from "../lib/student-import.js";
 import { PASS_PERCENT } from "../lib/results.js";
 import { emitStudentEvent } from "../lib/live-events.js";
@@ -26,21 +26,25 @@ export const adminCoreRouter = Router();
 
 const idSchema = z.string().min(1).max(40);
 
-const studentCreateSchema = z.strictObject({
-  email: z.email().max(254),
-  name: z.string().min(1).max(120),
-  rollNo: z.string().min(1).max(40).optional(),
-  dob: z.string().max(10),
-  year: z.coerce.number().int().min(1).max(4).optional(),
-  batch: z.string().max(60).optional(),
-});
+const studentCreateSchema = z
+  .strictObject({
+    email: z.union([z.email().max(254), z.literal("")]).nullable().optional(),
+    name: z.string().trim().min(1).max(120),
+    rollNo: z.string().trim().min(1).max(40),
+    dob: z.string().max(10),
+    year: z.coerce.number().int().min(1).max(4).optional(),
+    batch: z.string().trim().min(1).max(60).optional(),
+    section: z.string().trim().min(1).max(60).optional(),
+  })
+  .refine((v) => Boolean((v.section ?? v.batch)?.trim()), "Section is required");
 
 const studentPatchSchema = z.strictObject({
-  email: z.email().max(254).optional(),
-  name: z.string().min(1).max(120).optional(),
-  rollNo: z.string().min(1).max(40).nullable().optional(),
+  email: z.union([z.email().max(254), z.literal("")]).nullable().optional(),
+  name: z.string().trim().min(1).max(120).optional(),
+  rollNo: z.string().trim().min(1).max(40).nullable().optional(),
   year: z.coerce.number().int().min(1).max(4).nullable().optional(),
-  batch: z.string().max(60).nullable().optional(),
+  batch: z.string().trim().max(60).nullable().optional(),
+  section: z.string().trim().max(60).nullable().optional(),
   dob: z.string().max(10).nullable().optional(),
 });
 
@@ -231,7 +235,7 @@ adminCoreRouter.get(
       ...rows.map((r) =>
         [
           r.name,
-          r.email,
+          r.email ?? "",
           r.rollNo ?? "",
           r.year ? formatAcademicYear(r.year) : "",
           r.batch ?? "",
@@ -271,19 +275,21 @@ adminCoreRouter.post(
   route(async (req, res) => {
     const admin = await requireAdmin(req);
     const body = parseJson(req, studentCreateSchema);
-    const dob = normalizeDob(body.dob);
-    if (!dob) return res.status(400).json({ error: "DOB must be YYYY-MM-DD" });
-    const rollNo = body.rollNo?.trim() || null;
-    const passwordHash = rollNo ? await hashPassword(rollNo.toLowerCase()) : null;
+    const dob = parseImportDob(body.dob);
+    if (!dob) return res.status(400).json({ error: "DOB must be YYYY-MM-DD or DD-MM-YYYY" });
+    const rollNo = body.rollNo.trim();
+    const section = (body.section ?? body.batch ?? "").trim();
+    const email = body.email?.trim().toLowerCase() || null;
+    const passwordHash = await hashPassword(rollNo.toLowerCase());
     try {
       const s = await db.student.create({
         data: {
           adminId: admin.userId,
-          email: body.email.trim().toLowerCase(),
+          email,
           name: body.name.trim(),
           rollNo,
           year: body.year ?? null,
-          batch: body.batch?.trim() || null,
+          batch: section,
           dobHash: hashDob(dob, env().DOB_PEPPER),
           passwordHash,
         },
@@ -294,7 +300,7 @@ adminCoreRouter.post(
       return res.status(201).json({ id: s.id });
     } catch (e) {
       if ((e as { code?: string }).code === "P2002") {
-        return res.status(409).json({ error: "Email or roll number already exists" });
+        return res.status(409).json({ error: "Roll number or email already exists" });
       }
       throw e;
     }
@@ -351,14 +357,15 @@ adminCoreRouter.patch(
     const body = parseJson(req, studentPatchSchema);
     const existing = await requireOwnedStudent(id, admin.userId);
 
-    const { dob, email, name, rollNo, year, batch } = body;
+    const { dob, email, name, rollNo, year, batch, section } = body;
     const nextRollNo = rollNo === undefined ? existing.rollNo : rollNo?.trim() || null;
+    const nextBatch = section !== undefined ? section?.trim() || null : batch !== undefined ? batch?.trim() || null : undefined;
     const data: Record<string, unknown> = {
-      ...(email !== undefined && { email: email.trim().toLowerCase() }),
+      ...(email !== undefined && { email: email ? email.trim().toLowerCase() : null }),
       ...(name !== undefined && { name: name.trim() }),
       ...(rollNo !== undefined && { rollNo: nextRollNo }),
       ...(year !== undefined && { year }),
-      ...(batch !== undefined && { batch: batch?.trim() || null }),
+      ...(nextBatch !== undefined && { batch: nextBatch }),
     };
 
     if (rollNo !== undefined) {
