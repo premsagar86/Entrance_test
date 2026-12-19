@@ -169,6 +169,7 @@ model Test {
   status            TestStatus       @default(DRAFT)
   holdResults       Boolean          @default(false) @map("hold_results")
   showAnswers       Boolean          @default(false) @map("show_answers")
+  explanationUrl    String?          @map("explanation_url")
   tabSwitchGuard    Boolean          @default(true) @map("tab_switch_guard")
   assignAll         Boolean          @default(false) @map("assign_all")
   assignBatches     String[]         @default([]) @map("assign_batches")
