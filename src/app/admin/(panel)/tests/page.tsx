@@ -262,6 +262,7 @@ function CreateTest({ onCancel }: { onCancel: () => void }) {
     endAt: "",
     holdResults: false,
     showAnswers: true,
+    explanationUrl: "",
     tabSwitchGuard: true,
   });
   const [audience, setAudience] = useState<AudienceSelection>({ mode: "all", batches: [] });
@@ -288,6 +289,7 @@ function CreateTest({ onCancel }: { onCancel: () => void }) {
       endAt: fromLocalInput(f.endAt),
       holdResults: f.holdResults,
       showAnswers: f.showAnswers,
+      explanationUrl: f.explanationUrl?.trim() || null,
       tabSwitchGuard: f.tabSwitchGuard,
     });
     if (!res.ok) {

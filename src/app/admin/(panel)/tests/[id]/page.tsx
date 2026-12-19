@@ -43,6 +43,7 @@ interface TestDetail {
   endAt: string | null;
   holdResults: boolean;
   showAnswers: boolean;
+  explanationUrl?: string | null;
   tabSwitchGuard: boolean;
   _count: { questions: number; assignments: number; attempts: number };
 }
@@ -61,6 +62,7 @@ function toValues(test: TestDetail): TestSettingsValues {
     endAt: toLocalInput(test.endAt),
     holdResults: test.holdResults,
     showAnswers: test.showAnswers,
+    explanationUrl: test.explanationUrl ?? "",
     tabSwitchGuard: test.tabSwitchGuard ?? true,
   };
 }
@@ -172,7 +174,7 @@ export default function TestDetailPage() {
 
   return (
     <TestStudio
-      key={`${test.id}:${test.status}:${test.title}:${test.durationMin}:${test.negativeMarking}:${test.startAt ?? ""}:${test.endAt ?? ""}:${test.holdResults}:${test.showAnswers}:${test.tabSwitchGuard}:${test._count.assignments}`}
+      key={`${test.id}:${test.status}:${test.title}:${test.durationMin}:${test.negativeMarking}:${test.startAt ?? ""}:${test.endAt ?? ""}:${test.holdResults}:${test.showAnswers}:${test.explanationUrl ?? ""}:${test.tabSwitchGuard}:${test._count.assignments}`}
       test={test}
       questions={questions}
       adding={adding}
@@ -245,6 +247,7 @@ function TestStudio({
       endAt: fromLocalInput(f.endAt) ?? null,
       holdResults: f.holdResults,
       showAnswers: f.showAnswers,
+      explanationUrl: f.explanationUrl?.trim() || null,
       tabSwitchGuard: f.tabSwitchGuard,
     });
     if (!res.ok) {
