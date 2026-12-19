@@ -1,61 +1,25 @@
 import Link from "next/link";
 import {
-  ArrowRight, BarChart3, FileUp, Lock, Rocket, Save, ShieldCheck, TimerReset, Trophy, Users, Zap, ListChecks, LogIn, Award, type LucideIcon,
+  ArrowRight, BarChart3, FileUp, ListChecks, LogIn, Award, Rocket, ShieldCheck, TimerReset, Users, Zap, type LucideIcon,
 } from "lucide-react";
 import { Logo } from "@/components/ui";
 import { Reveal } from "@/components/landing/Reveal";
 import { portalHref, type Viewer } from "@/components/landing/viewer";
 
-function Heading({ kicker, title, text }: { kicker: string; title: string; text?: string }) {
+function Heading({ kicker, title, text, dark = false }: { kicker: string; title: string; text?: string; dark?: boolean }) {
   return (
     <div className="max-w-2xl">
-      <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-brand-600">{kicker}</p>
-      <h2 className="mt-3 text-3xl font-bold tracking-tight text-slate-900 sm:text-4xl">{title}</h2>
-      {text && <p className="mt-4 text-slate-600">{text}</p>}
+      <p className={`inline-flex rounded-full px-3 py-1 font-mono text-[11px] font-semibold uppercase tracking-[0.18em] ${dark ? "bg-white/10 text-amber-300" : "bg-brand-100 text-brand-700"}`}>{kicker}</p>
+      <h2 className={`mt-3 text-3xl font-extrabold tracking-tight sm:text-4xl lg:text-[2.75rem] lg:leading-[1.1] ${dark ? "text-white" : "text-slate-900"}`}>{title}</h2>
+      {text && <p className={`mt-4 text-base sm:text-lg ${dark ? "text-slate-300" : "text-slate-600"}`}>{text}</p>}
     </div>
   );
 }
 
-function IconBox({ icon: Icon }: { icon: LucideIcon }) {
-  return (
-    <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
-      <Icon className="h-5 w-5" />
-    </span>
-  );
-}
-
-/* ------------------------------- Trust strip ------------------------------ */
-const FACTS: { icon: LucideIcon; title: string; text: string }[] = [
-  { icon: TimerReset, title: "Server-timed", text: "A refresh cannot reset the clock." },
-  { icon: Save, title: "Autosave", text: "Answers save as students go." },
-  { icon: Lock, title: "One attempt", text: "A single attempt per test." },
-  { icon: Users, title: "Built for scale", text: "Designed for 1000+ students at once." },
-];
-
-export function TrustStrip() {
-  return (
-    <section className="border-y border-orange-100 bg-white/60">
-      <div className="mx-auto grid max-w-6xl grid-cols-2 gap-x-6 gap-y-8 px-4 py-8 sm:px-6 lg:grid-cols-4">
-        {FACTS.map((f, i) => (
-          <Reveal key={f.title} delay={i * 60}>
-            <div className="flex items-start gap-3">
-              <f.icon className="mt-0.5 h-5 w-5 shrink-0 text-brand-600" />
-              <div>
-                <p className="text-sm font-semibold text-slate-900">{f.title}</p>
-                <p className="mt-0.5 text-sm text-slate-500">{f.text}</p>
-              </div>
-            </div>
-          </Reveal>
-        ))}
-      </div>
-    </section>
-  );
-}
-
 /* ------------------------------ How it works ------------------------------ */
- const LANES: { role: string; blurb: string; steps: { icon: LucideIcon; title: string; text: string }[] }[] = [
+const LANES: { role: string; blurb: string; steps: { icon: LucideIcon; title: string; text: string }[] }[] = [
   {
-    role: "Admins",
+    role: "administrators",
     blurb: "Set it up once and let the platform run the exam.",
     steps: [
       { icon: FileUp, title: "Upload a paper", text: "PDF, DOCX, XLSX or TXT becomes a draft test." },
@@ -64,7 +28,7 @@ export function TrustStrip() {
     ],
   },
   {
-    role: "Students",
+    role: "students",
     blurb: "A calm test screen and your results in one place.",
     steps: [
       { icon: LogIn, title: "Sign in", text: "Use your registered email with roll number or date of birth." },
@@ -72,26 +36,28 @@ export function TrustStrip() {
       { icon: Award, title: "See your score", text: "Instant, unless your admin holds results for release." },
     ],
   },
-]; 
+];
 
 export function HowItWorks() {
   return (
-    <section id="how" className="scroll-mt-20 py-16 sm:py-24">
-      <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <Reveal><Heading kicker="How it works" title="From document to results in three steps" text="No marks to compile by hand. Each side gets a short, clear path." /></Reveal>
-        <div className="mt-12 grid gap-6 lg:grid-cols-2">
+    <section id="how" className="relative scroll-mt-20 overflow-hidden bg-slate-900 py-16 text-white sm:py-24">
+      <div aria-hidden className="absolute -left-24 top-0 h-80 w-80 rounded-full bg-brand-600/30 blur-3xl" />
+      <div aria-hidden className="absolute -right-24 bottom-0 h-80 w-80 rounded-full bg-amber-400/15 blur-3xl" />
+      <div className="relative mx-auto max-w-6xl px-4 sm:px-6">
+        <Reveal><Heading dark kicker="How it works" title="From document to results in three steps" text="Each side gets a short, clear path. No marks to compile by hand." /></Reveal>
+        <div className="mt-12 grid gap-6 md:grid-cols-2">
           {LANES.map((lane, li) => (
             <Reveal key={lane.role} delay={li * 90}>
-              <div className="h-full rounded-3xl border border-orange-100 bg-surface p-6 sm:p-8">
-                <p className="text-xl font-bold text-slate-900">For {lane.role.toLowerCase()}</p>
-                <p className="mt-1 text-sm text-slate-500">{lane.blurb}</p>
-                <ol className="mt-6 space-y-5">
+              <div className="h-full rounded-3xl border border-white/10 bg-white/5 p-6 backdrop-blur sm:p-8">
+                <p className="text-xl font-bold sm:text-2xl">For {lane.role}</p>
+                <p className="mt-1 text-sm text-slate-400">{lane.blurb}</p>
+                <ol className="mt-7 space-y-6">
                   {lane.steps.map((s, i) => (
                     <li key={s.title} className="flex gap-4">
-                      <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-600 font-mono text-sm font-bold text-white">{i + 1}</span>
+                      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-500 to-amber-400 font-mono text-lg font-bold text-white">{i + 1}</span>
                       <div>
-                        <p className="font-semibold text-slate-900">{s.title}</p>
-                        <p className="mt-0.5 text-sm text-slate-600">{s.text}</p>
+                        <p className="flex items-center gap-2 font-semibold"><s.icon className="h-4 w-4 text-amber-300" />{s.title}</p>
+                        <p className="mt-1 text-sm text-slate-300">{s.text}</p>
                       </div>
                     </li>
                   ))}
@@ -106,54 +72,35 @@ export function HowItWorks() {
 }
 
 /* -------------------------------- Features -------------------------------- */
-const SMALL: { icon: LucideIcon; title: string; text: string }[] = [
-  { icon: FileUp, title: "Questions from documents", text: "Turn PDF, Word, Excel or text papers into a draft test." },
-  { icon: ShieldCheck, title: "Secure by design", text: "Correct answers never leave the server before release. Logins are rate limited and admins verify with a one-time code." },
+const FEATURES: { icon: LucideIcon; title: string; text: string }[] = [
+  { icon: TimerReset, title: "A timer students cannot reset", text: "The server owns the clock and answers autosave, so a refresh or dropped connection resumes with the time that is left." },
+  { icon: FileUp, title: "Questions from documents", text: "Turn PDF, Word, Excel or text papers into a draft test, then review before publishing." },
+  { icon: BarChart3, title: "Ranked results and export", text: "See every score in a ranked table, filter by batch and export to CSV." },
   { icon: Zap, title: "You control release", text: "Hold results and release them when you are ready." },
-  { icon: ShieldCheck, title: "Focus and tab lock", text: "A single-tab session with fullscreen on desktop and a 3-strike warning." },
+  { icon: ShieldCheck, title: "Secure and focused", text: "Correct answers stay on the server until release, with single-tab sessions and a 3-strike focus warning." },
+  { icon: Users, title: "Built for scale", text: "Designed so 1000+ students can start together without waiting." },
 ];
 
 export function Features() {
+  const [lead, ...rest] = FEATURES;
   return (
-    <section id="features" className="scroll-mt-20 bg-cream-100 py-16 sm:py-24">
+    <section id="features" className="scroll-mt-20 py-16 sm:py-24">
       <div className="mx-auto max-w-6xl px-4 sm:px-6">
-        <Reveal><Heading kicker="Why Infonis" title="Everything an exam day needs" text="Built around the moments that go wrong in online tests: connection drops, clock tampering and slow marking." /></Reveal>
-        <div className="mt-12 grid gap-5 lg:grid-cols-2">
-          <Reveal>
-            <article className="h-full rounded-3xl border border-orange-100 bg-surface p-7">
-              <IconBox icon={TimerReset} />
-              <h3 className="mt-5 text-xl font-semibold text-slate-900">A timer students cannot reset</h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">The server owns the clock and the test auto-submits at zero, capped by the closing window. Answers autosave, so a refresh or dropped connection resumes with the time that is left.</p>
-              <div className="mt-6 flex items-center gap-3 rounded-2xl bg-brand-50 px-4 py-3" aria-hidden>
-                <span className="font-mono text-sm font-semibold text-brand-700">12:45</span>
-                <div className="h-2 flex-1 overflow-hidden rounded-full bg-white"><div className="h-full w-[58%] rounded-full bg-brand-500" /></div>
-                <span className="font-mono text-xs text-slate-500">saved</span>
-              </div>
+        <Reveal><Heading kicker="Why Infonis" title="Everything an exam day needs" text="Built around the moments that go wrong in online tests: dropped connections, clock tampering and slow marking." /></Reveal>
+        <div className="mt-12 grid gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3">
+          <Reveal className="sm:col-span-2 lg:row-span-2">
+            <article className="relative flex h-full min-h-[260px] flex-col justify-end overflow-hidden rounded-3xl bg-gradient-to-br from-brand-600 via-brand-600 to-amber-500 p-6 text-white sm:p-8">
+              <lead.icon aria-hidden className="absolute right-6 top-6 h-28 w-28 text-white/15 sm:h-40 sm:w-40" strokeWidth={1} />
+              <h3 className="relative max-w-md text-2xl font-extrabold leading-tight sm:text-3xl">{lead.title}</h3>
+              <p className="relative mt-3 max-w-md text-sm leading-relaxed text-orange-50 sm:text-base">{lead.text}</p>
             </article>
           </Reveal>
-          <Reveal delay={90}>
-            <article className="h-full rounded-3xl border border-orange-100 bg-surface p-7">
-              <IconBox icon={BarChart3} />
-              <h3 className="mt-5 text-xl font-semibold text-slate-900">Ranked results and export</h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">See every student&apos;s score in a ranked table, drill into answers, filter by batch and export to CSV.</p>
-              <div className="mt-6 divide-y divide-orange-100 rounded-2xl border border-orange-100 text-sm" aria-hidden>
-                {[["1", "Student A", "46/50"], ["2", "Student B", "44/50"], ["3", "Student C", "41/50"]].map(([r, n, s]) => (
-                  <div key={r} className="flex items-center gap-3 px-4 py-2.5">
-                    <span className="flex h-6 w-6 items-center justify-center rounded-md bg-brand-50 font-mono text-xs font-bold text-brand-600">{r === "1" ? <Trophy className="h-3.5 w-3.5" /> : r}</span>
-                    <span className="flex-1 text-slate-800">{n}</span>
-                    <span className="font-mono font-semibold text-slate-900">{s}</span>
-                  </div>
-                ))}
-              </div>
-              <p className="mt-2 text-right font-mono text-[10px] uppercase tracking-wider text-slate-400">Sample data</p>
-            </article>
-          </Reveal>
-        </div>
-        <div className="mt-5 grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-          {SMALL.map((f, i) => (
-            <Reveal key={f.title} delay={i * 70}>
-              <article className="h-full rounded-2xl border border-orange-100 bg-surface p-5">
-                <IconBox icon={f.icon} />
+          {rest.map((f, i) => (
+            <Reveal key={f.title} delay={(i % 3) * 70}>
+              <article className="card-hover h-full rounded-3xl border border-orange-100 bg-surface p-5 sm:p-6">
+                <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-600">
+                  <f.icon className="h-5 w-5" />
+                </span>
                 <h3 className="mt-4 font-semibold text-slate-900">{f.title}</h3>
                 <p className="mt-1.5 text-sm leading-relaxed text-slate-600">{f.text}</p>
               </article>
@@ -171,22 +118,21 @@ const FAQ: [string, string][] = [
   ["How many times can a student take a test?", "Once. The timer starts when they press Start and cannot be paused."],
   ["What if the internet drops or the page is refreshed?", "Answers autosave. Reopening the test continues with the time that is left."],
   ["When are results shown?", "Straight after submitting, unless the admin chooses to hold them. Held results appear once released."],
-  ["Which question files can be uploaded?", "PDF, DOCX, XLSX and TXT. Extracted questions land in a draft test that the admin reviews before publishing."],
   ["I cannot sign in.", "Check you are using the registered email. After several failed attempts there is a short lockout. Contact your institute to confirm your details."],
 ];
 
 export function Faq() {
   return (
-    <section id="faq" className="scroll-mt-20 py-16 sm:py-24">
-      <div className="mx-auto max-w-3xl px-4 sm:px-6">
-        <Reveal><Heading kicker="FAQ" title="Questions, answered" /></Reveal>
+    <section id="faq" className="scroll-mt-20 bg-cream-100 py-16 sm:py-24">
+      <div className="mx-auto grid max-w-6xl gap-10 px-4 sm:px-6 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:gap-16">
+        <Reveal><Heading kicker="FAQ" title="Questions, answered" text="Can't find it here? Your institute can confirm your registration details." /></Reveal>
         <Reveal delay={80}>
-          <div className="mt-10 divide-y divide-orange-100 rounded-2xl border border-orange-100 bg-surface px-4 sm:px-6">
+          <div className="divide-y divide-orange-100 rounded-3xl border border-orange-100 bg-surface px-5 sm:px-7">
             {FAQ.map(([q, a]) => (
               <details key={q} className="group py-4">
-                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-medium text-slate-900 [&::-webkit-details-marker]:hidden">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-4 font-semibold text-slate-900 [&::-webkit-details-marker]:hidden">
                   {q}
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-600 transition group-open:rotate-45" aria-hidden>+</span>
+                  <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-50 text-brand-600 transition group-open:rotate-45" aria-hidden>+</span>
                 </summary>
                 <p className="mt-3 text-sm leading-relaxed text-slate-600">{a}</p>
               </details>
@@ -201,16 +147,18 @@ export function Faq() {
 /* -------------------------------- Final CTA ------------------------------- */
 export function FinalCta({ viewer }: { viewer: Viewer }) {
   return (
-    <section className="mx-auto max-w-6xl px-4 pb-16 sm:px-6 sm:pb-24">
+    <section className="px-4 py-16 sm:px-6 sm:py-24">
       <Reveal>
-        <div className="rounded-3xl bg-brand-900 px-6 py-14 text-center text-white sm:px-12">
-          <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Ready for your next test?</h2>
-          <p className="mx-auto mt-3 max-w-xl text-brand-100">Students sign in to sit their tests. Administrators sign in to set them up.</p>
-          <div className="mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
+        <div className="relative mx-auto max-w-6xl overflow-hidden rounded-[2rem] bg-gradient-to-br from-brand-600 via-brand-600 to-amber-500 px-6 py-14 text-center text-white sm:px-12 sm:py-20">
+          <div aria-hidden className="absolute -left-16 -top-16 h-64 w-64 rounded-full bg-white/15 blur-2xl" />
+          <div aria-hidden className="absolute -bottom-20 right-0 h-72 w-72 rounded-full bg-brand-900/30 blur-3xl" />
+          <h2 className="relative text-3xl font-extrabold tracking-tight sm:text-5xl">Ready for your next test?</h2>
+          <p className="relative mx-auto mt-4 max-w-xl text-orange-50 sm:text-lg">Students sign in to sit their tests. Administrators sign in to set them up.</p>
+          <div className="relative mt-8 flex flex-col items-center justify-center gap-3 sm:flex-row">
             {viewer === null ? (
               <>
-                <Link href="/login" className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-white px-7 text-sm font-semibold text-brand-800 transition hover:-translate-y-0.5 hover:bg-brand-50 sm:w-auto">Student sign in <ArrowRight className="h-4 w-4" /></Link>
-                <Link href="/admin/login" className="inline-flex h-12 w-full items-center justify-center rounded-xl border border-white/30 px-7 text-sm font-semibold text-white transition hover:bg-white/10 sm:w-auto">Admin sign in</Link>
+                <Link href="/login" className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-white px-7 text-sm font-semibold text-brand-800 transition hover:-translate-y-0.5 sm:w-auto">Student sign in <ArrowRight className="h-4 w-4" /></Link>
+                <Link href="/signup" className="inline-flex h-12 w-full items-center justify-center rounded-xl border border-white/50 px-7 text-sm font-semibold text-white transition hover:bg-white/10 sm:w-auto">Create account</Link>
               </>
             ) : (
               <Link href={portalHref(viewer)} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-white px-7 text-sm font-semibold text-brand-800 transition hover:-translate-y-0.5">Open my portal <ArrowRight className="h-4 w-4" /></Link>
@@ -224,34 +172,36 @@ export function FinalCta({ viewer }: { viewer: Viewer }) {
 
 /* --------------------------------- Footer --------------------------------- */
 export function Footer() {
+  const link = "text-slate-300 transition hover:text-amber-300";
   return (
-    <footer className="border-t border-orange-200/70 bg-cream-100">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-start justify-between gap-8 px-4 py-10 sm:px-6">
+    <footer className="bg-slate-900 text-slate-300">
+      <div className="mx-auto grid max-w-6xl gap-10 px-4 py-12 sm:px-6 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)_minmax(0,1fr)]">
         <div>
-          <Logo />
-          <p className="mt-3 max-w-xs text-sm text-slate-500">Online entrance tests with server-enforced timing, autosave and instant results.</p>
+          <Logo light />
+          <p className="mt-4 max-w-sm text-sm leading-relaxed text-slate-400">Online entrance tests with server-enforced timing, autosave and instant results.</p>
         </div>
-        <div className="flex flex-wrap gap-10 text-sm sm:gap-16">
-          <div>
-            <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">Explore</p>
-            <ul className="mt-3 space-y-2 text-slate-600">
-              <li><a href="#how" className="hover:text-brand-600">How it works</a></li>
-              <li><a href="#features" className="hover:text-brand-600">Features</a></li>
-              <li><a href="#faq" className="hover:text-brand-600">FAQ</a></li>
-              <li><Link href="/help" className="hover:text-brand-600">Help &amp; guides</Link></li>
-            </ul>
-          </div>
-          <div>
-            <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">Sign in</p>
-            <ul className="mt-3 space-y-2 text-slate-600">
-              <li><Link href="/signup" className="hover:text-brand-600">Student sign up</Link></li>
-              <li><Link href="/login" className="hover:text-brand-600">Student sign in</Link></li>
-              <li><Link href="/admin/login" className="hover:text-brand-600">Admin</Link></li>
-            </ul>
-          </div>
+        <div>
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">Explore</p>
+          <ul className="mt-4 space-y-2.5 text-sm">
+            <li><Link href="/about" className={link}>About us</Link></li>
+            <li><Link href="/#how" className={link}>How it works</Link></li>
+            <li><Link href="/#features" className={link}>Features</Link></li>
+            <li><Link href="/#faq" className={link}>FAQ</Link></li>
+            <li><Link href="/help" className={link}>Help &amp; guides</Link></li>
+          </ul>
+        </div>
+        <div>
+          <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">Sign in</p>
+          <ul className="mt-4 space-y-2.5 text-sm">
+            <li><Link href="/signup" className={link}>Student sign up</Link></li>
+            <li><Link href="/login" className={link}>Student sign in</Link></li>
+            <li><Link href="/admin/login" className={link}>Admin</Link></li>
+          </ul>
         </div>
       </div>
-      <div className="border-t border-orange-200/70 py-4 text-center text-xs text-slate-500">Need access? Contact your institute to be registered.</div>
+      <div className="border-t border-white/10 px-4 py-5 text-center text-xs text-slate-500">
+        &copy; {new Date().getFullYear()} Infonis. Need access? Contact your institute to be registered.
+      </div>
     </footer>
   );
 }

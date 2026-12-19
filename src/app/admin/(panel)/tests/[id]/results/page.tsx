@@ -18,7 +18,7 @@ interface Row {
   rank: number;
   attemptId: string;
   name: string;
-  email: string;
+  email: string | null;
   rollNo: string | null;
   batch: string | null;
   score: number;
@@ -36,7 +36,7 @@ interface Row {
 interface Person {
   studentId: string;
   name: string;
-  email: string;
+  email: string | null;
   rollNo: string | null;
   batch: string | null;
   attemptId?: string;
@@ -110,9 +110,9 @@ export default function ResultsPage() {
   const batches = useMemo(() => Array.from(new Set([...(data?.rows ?? []), ...(data?.notStarted ?? [])].map((r) => r.batch).filter(Boolean) as string[])).sort(), [data]);
 
   const matches = useCallback(
-    (p: { name: string; email: string; rollNo: string | null; batch: string | null }) => {
+    (p: { name: string; email: string | null; rollNo: string | null; batch: string | null }) => {
       const t = q.trim().toLowerCase();
-      return (!batch || p.batch === batch) && (!t || p.name.toLowerCase().includes(t) || p.email.toLowerCase().includes(t) || (p.rollNo ?? "").toLowerCase().includes(t));
+      return (!batch || p.batch === batch) && (!t || p.name.toLowerCase().includes(t) || (p.email ?? "").toLowerCase().includes(t) || (p.rollNo ?? "").toLowerCase().includes(t));
     },
     [q, batch],
   );
@@ -410,7 +410,7 @@ export default function ResultsPage() {
                             <p className="truncate font-medium text-slate-900">{r.name}</p>
                             <Badge tone={r.percentage >= 60 ? "green" : r.percentage >= 40 ? "amber" : "red"}>{r.percentage}%</Badge>
                           </div>
-                          <p className="truncate text-xs text-slate-500">{r.rollNo ? `${r.rollNo} · ` : ""}{r.email}</p>
+                          <p className="truncate text-xs text-slate-500">{[r.rollNo, r.email].filter(Boolean).join(" · ")}</p>
                           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-600">
                             <span className="font-mono font-semibold text-slate-900">{r.score} / {r.totalMarks}</span>
                             <span className="font-mono">C/W/S: {r.correct}/{r.wrong}/{r.skipped}</span>
@@ -465,7 +465,7 @@ export default function ResultsPage() {
                             <Avatar name={r.name} size={32} />
                             <div className="min-w-0">
                               <div className="truncate font-medium text-slate-900">{r.name}</div>
-                              <div className="truncate text-xs text-slate-500">{r.rollNo ? `${r.rollNo} · ` : ""}{r.email}</div>
+                              <div className="truncate text-xs text-slate-500">{[r.rollNo, r.email].filter(Boolean).join(" · ")}</div>
                             </div>
                           </div>
                         </td>
@@ -565,7 +565,7 @@ function PeopleList({ people, inProgress, onReset }: { people: Person[]; inProgr
             <Avatar name={p.name} size={32} />
             <div className="min-w-0">
               <p className="truncate font-medium">{p.name}</p>
-              <p className="truncate text-xs text-slate-500">{p.rollNo ? `${p.rollNo} · ` : ""}{p.email}</p>
+              <p className="truncate text-xs text-slate-500">{[p.rollNo, p.email].filter(Boolean).join(" · ")}</p>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">

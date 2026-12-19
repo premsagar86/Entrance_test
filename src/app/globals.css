@@ -214,3 +214,8 @@ html:has(.landing) { scroll-behavior: smooth; }
 .timer-low { animation: app-timer 1s ease-in-out infinite; }
 @keyframes app-timer { 0%, 100% { transform: scale(1); box-shadow: 0 0 0 0 rgb(239 68 68 / 0.4); } 50% { transform: scale(1.06); box-shadow: 0 0 0 8px rgb(239 68 68 / 0); } }
 @media (prefers-reduced-motion: reduce) { .timer-low { animation: none !important; } }
+
+@keyframes hero-progress {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}

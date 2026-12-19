@@ -35,11 +35,11 @@ describe("student CSV import year parsing", () => {
 
   it("parses optional year values alongside batch and rejects invalid years", () => {
     const csv = [
-      "email,name,rollNo,year,batch",
-      "a@example.com,Asha,R001,1,CSE-A",
-      "b@example.com,Bala,R002,2nd Year,CSE-B1",
-      "c@example.com,Charan,R003,,CSE-C1",
-      "d@example.com,Deepak,R004,5th,CSE-D1",
+      "name,roll_no,dob,section,year",
+      "Asha,R001,2006-04-18,CSE-A,1",
+      "Bala,R002,2006-05-19,CSE-B1,2nd Year",
+      "Charan,R003,2006-06-20,CSE-C1,",
+      "Deepak,R004,2006-07-21,CSE-D1,5th",
     ].join("\n");
 
     const parsed = parseStudentImportCsv(csv, pepper);

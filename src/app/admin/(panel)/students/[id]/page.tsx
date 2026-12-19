@@ -29,7 +29,7 @@ interface StudentDetailResponse {
   student: {
     id: string;
     name: string;
-    email: string;
+    email: string | null;
     rollNo: string | null;
     year: number | null;
     batch: string | null;

@@ -12,7 +12,7 @@ export default async function ProfilePage() {
   const student = { name: viewer.name, email: viewer.email, rollNo: viewer.rollNo ?? null, batch: viewer.batch ?? null };
   const details: [string, string][] = [
     ["Full name", student.name],
-    ["Email", student.email],
+    ["Email", student.email ?? "-"],
     ["Roll number", student.rollNo ?? "-"],
     ["Batch", student.batch ?? "-"],
   ];

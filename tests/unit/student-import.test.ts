@@ -1,60 +1,83 @@
 import { describe, expect, it } from "vitest";
-import { MISSING_DOB_HASH, hashDob } from "@/lib/crypto";
+import { hashDob } from "@/lib/crypto";
 import { parseStudentImportCsv } from "@/lib/student-import";
 
 const PEPPER = "p".repeat(32);
 
 describe("student CSV import parser", () => {
-  it("parses roll_number header, DD-MM-YYYY DOBs, and rows with missing DOB when rollNo is present", () => {
+  it("parses name, roll_no, dob, and section (plus optional email)", () => {
     const csv = [
-      "roll_number,name,email,dob",
-      "24981A0501,Aarav Reddy,aarav.reddy@example.com,13-10-2005",
-      "24981A05YQ,Prakash Naidu,prakash.naidu@example.com,",
-      "24981A05YR,Raghu Mehta,raghu.mehta@example.com,2005-05-15",
+      "name,roll_no,dob,section",
+      "Aarav Reddy,24981A0501,13-10-2005,CSE-A",
+      "Raghu Mehta,24981A05YR,2005-05-15,CSE-B",
     ].join("\n");
 
     const res = parseStudentImportCsv(csv, PEPPER);
     expect(res.errors).toEqual([]);
     expect(res.valid).toEqual([
       {
-        email: "aarav.reddy@example.com",
+        email: null,
         name: "Aarav Reddy",
         rollNo: "24981A0501",
-        batch: null,
+        batch: "CSE-A",
         dobHash: hashDob("2005-10-13", PEPPER),
       },
       {
-        email: "prakash.naidu@example.com",
-        name: "Prakash Naidu",
-        rollNo: "24981A05YQ",
-        batch: null,
-        dobHash: MISSING_DOB_HASH,
-      },
-      {
-        email: "raghu.mehta@example.com",
+        email: null,
         name: "Raghu Mehta",
         rollNo: "24981A05YR",
-        batch: null,
+        batch: "CSE-B",
         dobHash: hashDob("2005-05-15", PEPPER),
       },
     ]);
   });
 
-  it("rejects rows missing both DOB and roll number", () => {
+  it("accepts batch alias for section and optional email column", () => {
     const csv = [
-      "email,name,dob,rollNo",
-      "a@example.com,Alice,,",
+      "roll_number,name,dob,batch,email",
+      "24981A0502,Diya Nair,2006-01-20,ECE-A,diya@example.com",
     ].join("\n");
 
     const res = parseStudentImportCsv(csv, PEPPER);
-    expect(res.valid).toEqual([]);
-    expect(res.errors).toEqual([{ row: 2, error: "Provide DOB or roll number" }]);
+    expect(res.errors).toEqual([]);
+    expect(res.valid).toEqual([
+      {
+        email: "diya@example.com",
+        name: "Diya Nair",
+        rollNo: "24981A0502",
+        batch: "ECE-A",
+        dobHash: hashDob("2006-01-20", PEPPER),
+      },
+    ]);
+  });
+
+  it("rejects CSV missing required columns (name, roll no, dob, section)", () => {
+    expect(() => parseStudentImportCsv("name,roll_no,dob\nAlice,R1,2006-01-01", PEPPER)).toThrow("Missing column: section");
+    expect(() => parseStudentImportCsv("name,dob,section\nAlice,2006-01-01,CSE-A", PEPPER)).toThrow("Missing column: roll no");
+  });
+
+  it("rejects rows missing dob, section, or duplicate roll number", () => {
+    const csv = [
+      "name,roll_no,dob,section",
+      "Alice,R1,,CSE-A",
+      "Bob,R2,2006-01-01,",
+      "Cara,R3,2006-01-01,CSE-A",
+      "Cara Dup,r3,2006-01-02,CSE-A",
+    ].join("\n");
+
+    const res = parseStudentImportCsv(csv, PEPPER);
+    expect(res.valid).toHaveLength(1);
+    expect(res.errors).toEqual([
+      { row: 2, error: "DOB must be YYYY-MM-DD or DD-MM-YYYY" },
+      { row: 3, error: "Invalid name, roll no, section, or email" },
+      { row: 5, error: "Duplicate roll no in file" },
+    ]);
   });
 
   it("handles 1000+ rows in one CSV", () => {
-    const lines = ["roll_number,name,email,dob"];
+    const lines = ["name,roll_no,dob,section"];
     for (let i = 1; i <= 1000; i++) {
-      lines.push(`24981A${String(i).padStart(4, "0")},Student ${i},s${i}@example.com,13-10-2005`);
+      lines.push(`Student ${i},24981A${String(i).padStart(4, "0")},13-10-2005,CSE-A`);
     }
     const res = parseStudentImportCsv(lines.join("\n"), PEPPER);
     expect(res.errors).toEqual([]);

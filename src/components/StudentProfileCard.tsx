@@ -2,7 +2,7 @@ import { CheckCircle2, Mail, IdCard } from "lucide-react";
 
 export interface StudentProfile {
   name: string;
-  email: string;
+  email: string | null;
   rollNo: string | null;
   batch: string | null;
 }
@@ -34,10 +34,12 @@ export function StudentProfileCard({
       </div>
 
       <ul className="mt-4 space-y-2 border-t border-slate-100 pt-4 text-sm text-slate-600">
-        <li className="flex items-center gap-2">
-          <Mail className="h-4 w-4 shrink-0 text-slate-400" />
-          <span className="truncate">{profile.email}</span>
-        </li>
+        {profile.email && (
+          <li className="flex items-center gap-2">
+            <Mail className="h-4 w-4 shrink-0 text-slate-400" />
+            <span className="truncate">{profile.email}</span>
+          </li>
+        )}
         {profile.rollNo && (
           <li className="flex items-center gap-2">
             <IdCard className="h-4 w-4 shrink-0 text-slate-400" />

@@ -11,9 +11,10 @@ import { portalHref, portalLabel, type Viewer } from "@/components/landing/viewe
 export type { Viewer };
 
 const LINKS = [
-  /* { href: "#how", label: "How it works" }, */
-  { href: "#features", label: "Features" },
-  { href: "#faq", label: "FAQ" },
+  { href: "/about", label: "About" },
+  { href: "/#how", label: "How it works" },
+  { href: "/#features", label: "Features" },
+  { href: "/#faq", label: "FAQ" },
 ];
 
 const PRIMARY = "inline-flex h-10 items-center gap-1.5 rounded-lg bg-brand-600 px-4 text-sm font-semibold text-white transition hover:bg-brand-700";
@@ -35,11 +36,11 @@ export function Navbar({ viewer }: { viewer: Viewer }) {
         <Link href="/" aria-label="Infonis home">
           <Logo />
         </Link>
-        <nav className="hidden items-center gap-8 md:flex" aria-label="Sections">
+        <nav className="hidden items-center gap-5 md:flex lg:gap-8" aria-label="Sections">
           {LINKS.map((l) => (
-            <a key={l.href} href={l.href} className="text-sm font-medium text-slate-600 transition hover:text-brand-600">
+            <Link key={l.href} href={l.href} className="text-sm font-medium text-slate-600 transition hover:text-brand-600">
               {l.label}
-            </a>
+            </Link>
           ))}
         </nav>
         <div className="flex items-center gap-3">
@@ -74,9 +75,9 @@ export function Navbar({ viewer }: { viewer: Viewer }) {
           >
             <div className="py-3">
               {LINKS.map((l) => (
-                <a key={l.href} href={l.href} onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-orange-50">
+                <Link key={l.href} href={l.href} onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-orange-50">
                   {l.label}
-                </a>
+                </Link>
               ))}
               {viewer === null && (
                 <>

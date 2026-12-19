@@ -4,7 +4,7 @@ import { normalizeBackendUrl } from "./backend-url.mjs";
 export interface ViewerProfile {
   role: "ADMIN" | "SUPER_ADMIN" | "STUDENT";
   name: string;
-  email: string;
+  email: string | null;
   college?: string;
   inviteCode?: string;
   rollNo?: string | null;

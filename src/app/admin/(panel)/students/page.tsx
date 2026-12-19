@@ -54,7 +54,7 @@ import { ErrorText, Field, InfoText } from "@/components/ui";
 
 interface StudentRow {
   id: string;
-  email: string;
+  email: string | null;
   name: string;
   rollNo: string | null;
   year: number | null;
@@ -143,17 +143,20 @@ function countForBand(counts: BandCounts | undefined, band: PerformanceBand): nu
 }
 
 function validate(
-  f: { email: string; name: string; dob: string; rollNo: string; clearDob?: boolean },
+  f: { email: string; name: string; dob: string; rollNo: string; batch: string; clearDob?: boolean },
   requireDob: boolean,
   hasExistingDob: boolean,
   hasExistingPassword: boolean,
 ) {
   const e: Record<string, string> = {};
-  if (!EMAIL_RE.test(f.email.trim())) e.email = "Enter a valid email address.";
+  if (f.email.trim() && !EMAIL_RE.test(f.email.trim())) e.email = "Enter a valid email address.";
   if (!f.name.trim()) e.name = "Name is required.";
+  if (requireDob && !f.rollNo.trim()) e.rollNo = "Roll number is required.";
+  else if (f.rollNo.length > 40) e.rollNo = "Roll number is too long.";
+  if (requireDob && !f.batch.trim()) e.batch = "Section is required.";
+  else if (f.batch.trim().length > 60) e.batch = "Section is too long.";
   if (requireDob && !f.dob) e.dob = "Date of birth is required.";
   else if (f.dob && new Date(f.dob) > new Date()) e.dob = "Date of birth cannot be in the future.";
-  if (f.rollNo.length > 40) e.rollNo = "Roll number is too long.";
   if (!requireDob && !f.rollNo.trim() && !hasExistingPassword && (f.clearDob || (!hasExistingDob && !f.dob))) {
     e.rollNo = "Roll number is required when no date of birth is set.";
   }
@@ -857,7 +860,7 @@ export default function StudentsPage() {
                             {s.avgPct === null ? "No tests" : `${s.avgPct}%`}
                           </Badge>
                         </div>
-                        <p className="truncate text-xs text-slate-500">{s.email}</p>
+                        {s.email ? <p className="truncate text-xs text-slate-500">{s.email}</p> : null}
                         <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                           {s.rollNo && <span className="font-mono">Roll {s.rollNo}</span>}
                           {s.year && <Badge tone="gray">{formatYearLabel(s.year, true)}</Badge>}
@@ -934,7 +937,7 @@ export default function StudentsPage() {
                             <Avatar name={s.name} />
                             <div className="min-w-0">
                               <p className="truncate font-medium text-slate-900 group-hover:text-brand-600">{s.name}</p>
-                              <p className="truncate text-xs text-slate-500">{s.email}</p>
+                              {s.email ? <p className="truncate text-xs text-slate-500">{s.email}</p> : null}
                             </div>
                           </Link>
                         </td>
@@ -1020,7 +1023,7 @@ export default function StudentsPage() {
                 </span>
                 <div>
                   <h2 className="text-lg font-semibold text-slate-900">Edit student</h2>
-                  <p className="text-xs text-slate-500">{editing.email}</p>
+                  <p className="text-xs text-slate-500">{editing.email ?? (editing.rollNo ? `Roll ${editing.rollNo}` : "Student")}</p>
                 </div>
               </div>
               <button
@@ -1136,20 +1139,20 @@ function StudentForm({
     setServerError("");
     const yearNum = f.year ? Number(f.year) : null;
     const payload = {
-      email: f.email.trim(),
       name: f.name.trim(),
       ...(isEdit
         ? {
+            email: f.email.trim() || null,
             rollNo: f.rollNo.trim() || null,
             year: yearNum,
             batch: f.batch.trim() || null,
             ...(f.clearDob ? { dob: null } : f.dob ? { dob: f.dob } : {}),
           }
         : {
-            ...(f.rollNo.trim() ? { rollNo: f.rollNo.trim() } : {}),
-            ...(yearNum ? { year: yearNum } : {}),
-            ...(f.batch.trim() ? { batch: f.batch.trim() } : {}),
+            rollNo: f.rollNo.trim(),
             dob: f.dob,
+            batch: f.batch.trim(),
+            ...(yearNum ? { year: yearNum } : {}),
           }),
     };
     const res = isEdit
@@ -1168,8 +1171,8 @@ function StudentForm({
         <FieldError message={errors.name} />
       </div>
       <div>
-        <Field label="Email" type="email" value={f.email} onChange={set("email")} maxLength={254} />
-        <FieldError message={errors.email} />
+        <Field label="Roll number" value={f.rollNo} onChange={set("rollNo")} maxLength={40} />
+        <FieldError message={errors.rollNo} />
       </div>
       <div>
         <Field
@@ -1201,8 +1204,21 @@ function StudentForm({
         )}
       </div>
       <div>
-        <Field label={isEdit ? "Roll number" : "Roll number (optional)"} value={f.rollNo} onChange={set("rollNo")} maxLength={40} />
-        <FieldError message={errors.rollNo} />
+        <Field
+          label="Section"
+          list={batchListId}
+          value={f.batch}
+          onChange={set("batch")}
+          maxLength={60}
+          placeholder="e.g. CSE-A"
+          hint="Used to organize students and assign tests."
+        />
+        <FieldError message={errors.batch} />
+        <datalist id={batchListId}>
+          {batches.map((b) => (
+            <option key={b} value={b} />
+          ))}
+        </datalist>
       </div>
       <div>
         <Select
@@ -1218,21 +1234,12 @@ function StudentForm({
           ))}
         </Select>
       </div>
-      <div>
-        <Field
-          label="Batch / Section (optional)"
-          list={batchListId}
-          value={f.batch}
-          onChange={set("batch")}
-          maxLength={60}
-          hint="Used to assign tests to a section."
-        />
-        <datalist id={batchListId}>
-          {batches.map((b) => (
-            <option key={b} value={b} />
-          ))}
-        </datalist>
-      </div>
+      {isEdit && (
+        <div>
+          <Field label="Email (optional)" type="email" value={f.email} onChange={set("email")} maxLength={254} />
+          <FieldError message={errors.email} />
+        </div>
+      )}
       <div className="space-y-3 sm:col-span-2">
         <ErrorText message={serverError} />
         <div className="flex flex-wrap gap-2">
@@ -1248,7 +1255,7 @@ function StudentForm({
   );
 }
 
-const TEMPLATE = "email,name,dob,rollNo,year,batch\nasha@example.com,Asha Verma,2006-04-18,2024-001,1,CSE-A\n";
+const TEMPLATE = "name,roll_no,dob,section\nAsha Verma,2024-001,2006-04-18,CSE-A\n";
 
 function ImportPanel({ onDone }: { onDone: () => void }) {
   const toast = useToast();
@@ -1288,7 +1295,7 @@ function ImportPanel({ onDone }: { onDone: () => void }) {
       index={1}
       icon={Upload}
       title="Import from CSV"
-      description="Columns: email, name, dob (YYYY-MM-DD or DD-MM-YYYY), rollNo/roll_number, year (1-4), batch. DOB can be blank if rollNo is provided. Up to 2000 rows."
+      description="Columns: name, roll_no (or rollNo), dob (YYYY-MM-DD or DD-MM-YYYY), section (or batch). Optional: year (1-4), email. Up to 2000 rows."
     >
       <div className="flex flex-wrap gap-2">
         <input ref={input} type="file" accept=".csv,text/csv" className="hidden" onChange={onFile} />
