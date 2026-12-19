@@ -1,3 +1,5 @@
+import { parseYouTubeUrl } from "./youtube";
+
 export interface TestSettingsValues {
   title: string;
   durationMin: string;
@@ -6,6 +8,7 @@ export interface TestSettingsValues {
   endAt: string;
   holdResults: boolean;
   showAnswers: boolean;
+  explanationUrl?: string;
   tabSwitchGuard: boolean;
   status?: "DRAFT" | "PUBLISHED" | "CLOSED";
 }
@@ -20,7 +23,9 @@ export const NEGATIVE_PRESETS = [
 ] as const;
 
 /** Validates shared test creation and settings fields. */
-export function validateTestSettings(v: Pick<TestSettingsValues, "title" | "durationMin" | "negativeMarking" | "startAt" | "endAt">): Record<string, string> {
+export function validateTestSettings(
+  v: Pick<TestSettingsValues, "title" | "durationMin" | "negativeMarking" | "startAt" | "endAt" | "explanationUrl">,
+): Record<string, string> {
   const errors: Record<string, string> = {};
   const dur = Number(v.durationMin);
   const neg = Number(v.negativeMarking);
@@ -28,6 +33,9 @@ export function validateTestSettings(v: Pick<TestSettingsValues, "title" | "dura
   if (!Number.isInteger(dur) || dur < 1 || dur > 600) errors.durationMin = "Enter whole minutes between 1 and 600.";
   if (!Number.isFinite(neg) || neg < 0 || neg > 1) errors.negativeMarking = "Enter a fraction between 0 and 1.";
   if (v.startAt && v.endAt && new Date(v.endAt) <= new Date(v.startAt)) errors.endAt = "End must be after the start.";
+  if (v.explanationUrl && !parseYouTubeUrl(v.explanationUrl).ok) {
+    errors.explanationUrl = "Enter a valid YouTube video URL (e.g. https://www.youtube.com/watch?v=...).";
+  }
   return errors;
 }
 

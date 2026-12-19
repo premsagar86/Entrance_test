@@ -136,6 +136,18 @@ export function TestSettingsFields({
               />
             </div>
           </div>
+          <div className="rounded-xl border border-slate-200 bg-white p-3.5 sm:p-4">
+            <Field
+              label="Paper explanation YouTube link (optional)"
+              type="url"
+              placeholder="https://www.youtube.com/watch?v=..."
+              value={values.explanationUrl ?? ""}
+              onChange={(e) => set("explanationUrl", e.target.value)}
+              maxLength={500}
+              hint="Shown to students under Paper explanation after this test's results are visible."
+            />
+            <FieldError message={errors.explanationUrl} />
+          </div>
         </div>
       </div>
     </div>

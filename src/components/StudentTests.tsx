@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowRight, BookOpen, CalendarClock, CheckCircle2, Clock, ListChecks, Loader2, Lock, PlayCircle, Target, TimerReset, TrendingUp, type LucideIcon } from "lucide-react";
+import { ArrowRight, BookOpen, CalendarClock, CheckCircle2, Clock, ExternalLink, ListChecks, Loader2, Lock, PlayCircle, Target, TimerReset, TrendingUp, type LucideIcon } from "lucide-react";
 import { motion } from "motion/react";
 import { api, errorMessage, peekApi, prefetchApi } from "@/lib/client-api";
 import { countdownTone, effectiveTestMs, formatCountdown, useServerNow } from "@/lib/countdown";
@@ -12,6 +12,7 @@ import { Badge, Empty, Panel, SkeletonCards, SkeletonRows, formatDate } from "@/
 import { CountUp, SPRING_SOFT, SpringIn } from "@/components/motion";
 import { ErrorText } from "@/components/ui";
 import { filterOf, percent, summarise, type Filter } from "@/lib/student-summary";
+import { parseYouTubeUrl } from "@/lib/youtube";
 
 type State = "upcoming" | "open" | "closed" | "in_progress" | "submitted" | "expired";
 interface Item {
@@ -30,6 +31,7 @@ interface Item {
   tabSwitchGuard?: boolean;
   resultVisible: boolean;
   showAnswers?: boolean;
+  explanationUrl?: string | null;
   score: number | null;
 }
 interface TestsResponse {
@@ -137,6 +139,8 @@ function Action({ t, nowMs, continuing, onContinue }: { t: Item; nowMs: number; 
     );
   }
   if ((t.state === "submitted" || t.state === "expired") && t.attemptId) {
+    const parsedYt = parseYouTubeUrl(t.explanationUrl);
+    const youtubeUrl = parsedYt.ok ? parsedYt.url : null;
     return t.resultVisible ? (
       <div className="flex flex-col items-stretch gap-2">
         <Link
@@ -147,18 +151,29 @@ function Action({ t, nowMs, continuing, onContinue }: { t: Item; nowMs: number; 
         >
           View result{t.score !== null ? ` · ${t.score}/${t.totalMarks}` : ""}
         </Link>
-        <Link
-          href={`/result/${t.attemptId}#paper-explanation`}
-          onMouseEnter={() => prefetchApi(`/api/student/attempts/${t.attemptId}/result`)}
-          onFocus={() => prefetchApi(`/api/student/attempts/${t.attemptId}/result`)}
-          className={`${btn} border ${
-            t.showAnswers === false
-              ? "border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100"
-              : "border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100"
-          }`}
-        >
-          <BookOpen className="h-4 w-4" /> Paper explanation
-        </Link>
+        {youtubeUrl ? (
+          <a
+            href={youtubeUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`${btn} border border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100`}
+          >
+            <BookOpen className="h-4 w-4" /> Paper explanation <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        ) : (
+          <Link
+            href={`/result/${t.attemptId}#paper-explanation`}
+            onMouseEnter={() => prefetchApi(`/api/student/attempts/${t.attemptId}/result`)}
+            onFocus={() => prefetchApi(`/api/student/attempts/${t.attemptId}/result`)}
+            className={`${btn} border ${
+              t.showAnswers
+                ? "border-brand-200 bg-brand-50 text-brand-700 hover:bg-brand-100"
+                : "border-slate-200 bg-slate-50 text-slate-500 hover:bg-slate-100"
+            }`}
+          >
+            <BookOpen className="h-4 w-4" /> Paper explanation
+          </Link>
+        )}
       </div>
     ) : (
       <p className={note}>Result will be shared soon</p>

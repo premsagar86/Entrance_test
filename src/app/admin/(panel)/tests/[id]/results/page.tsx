@@ -3,11 +3,12 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowUpDown, BarChart3, ChevronRight, Download, Eye, EyeOff, Medal, RefreshCw, RotateCcw, Search, Send, Trophy } from "lucide-react";
+import { ArrowUpDown, BarChart3, ChevronRight, Download, Eye, EyeOff, ExternalLink, Medal, PlayCircle, RefreshCw, RotateCcw, Search, Send, Trash2, Trophy } from "lucide-react";
 import { motion } from "motion/react";
 import { api, errorMessage, peekApi, prefetchApi } from "@/lib/client-api";
 import { notifyLiveUpdate } from "@/lib/live-updates";
 import { TEST_RESULT_BANDS, matchesPerformanceBand, type PerformanceBand } from "@/lib/performance-bands";
+import { parseYouTubeUrl } from "@/lib/youtube";
 import { Avatar, Badge, Button, Empty, LinkButton, PageHeader, Panel, Select, Skeleton, SkeletonCards, SkeletonRows, Spinner, formatDate } from "@/components/admin";
 import { CountUp, Expand, SPRING_SOFT, SpringIn } from "@/components/motion";
 import { StopTestControl } from "@/components/StopTestControl";
@@ -42,7 +43,7 @@ interface Person {
   attemptId?: string;
 }
 interface Data {
-  test: { id: string; title: string; status: string; totalMarks: number; questionCount: number; holdResults: boolean; showAnswers: boolean; resultsReleasedAt: string | null };
+  test: { id: string; title: string; status: string; totalMarks: number; questionCount: number; holdResults: boolean; showAnswers: boolean; explanationUrl?: string | null; resultsReleasedAt: string | null };
   rows: Row[];
   notStarted: Person[];
   inProgress: Person[];
@@ -80,6 +81,9 @@ export default function ResultsPage() {
   const [releasing, setReleasing] = useState(false);
   const [includeAnswers, setIncludeAnswers] = useState(true);
   const [togglingAnswers, setTogglingAnswers] = useState(false);
+  const [videoDraft, setVideoDraft] = useState<string | null>(null);
+  const [savingVideo, setSavingVideo] = useState(false);
+  const [videoError, setVideoError] = useState("");
   const toast = useToast();
   const pending = usePendingActions();
 
@@ -193,6 +197,28 @@ export default function ResultsPage() {
     }
   }
 
+  async function saveVideoLink(nextUrlRaw: string) {
+    if (!data) return;
+    const parsed = parseYouTubeUrl(nextUrlRaw);
+    if (!parsed.ok) {
+      setVideoError("Enter a valid YouTube video URL (e.g. https://www.youtube.com/watch?v=...).");
+      return;
+    }
+    setVideoError("");
+    setSavingVideo(true);
+    const res = await api("PATCH", `/api/admin/tests/${id}`, { explanationUrl: parsed.url });
+    setSavingVideo(false);
+    if (res.ok) {
+      setVideoDraft(null);
+      notifyLiveUpdate("results", id);
+      notifyLiveUpdate("tests", id);
+      toast(parsed.url ? "Paper explanation YouTube link saved for this test." : "Paper explanation YouTube link removed.");
+      load();
+    } else {
+      toast(errorMessage(res), "error");
+    }
+  }
+
   if (loading) {
     return (
       <div className="space-y-6">
@@ -281,6 +307,58 @@ export default function ResultsPage() {
           </div>
         </Panel>
       )}
+      <Panel className="mb-6 border-slate-200 bg-white">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            void saveVideoLink(videoDraft ?? test.explanationUrl ?? "");
+          }}
+          className="flex flex-col gap-3 lg:flex-row lg:items-end"
+          noValidate
+        >
+          <div className="min-w-0 flex-1">
+            <label htmlFor="explanation-youtube-url" className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+              <PlayCircle className="h-4 w-4 text-brand-600" /> Paper explanation YouTube link
+            </label>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Attach or update the YouTube explanation video for <strong>{test.title}</strong>. Only students taking this test can open this link after results are visible.
+            </p>
+            <input
+              id="explanation-youtube-url"
+              type="url"
+              value={videoDraft ?? test.explanationUrl ?? ""}
+              onChange={(e) => {
+                setVideoDraft(e.target.value);
+                if (videoError) setVideoError("");
+              }}
+              placeholder="https://www.youtube.com/watch?v=..."
+              maxLength={500}
+              className="input-base mt-2 h-10 w-full"
+            />
+            {videoError && <p className="mt-1 text-xs font-medium text-red-600">{videoError}</p>}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {test.explanationUrl && (
+              <a
+                href={test.explanationUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-10 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+              >
+                <ExternalLink className="h-3.5 w-3.5" /> Open video
+              </a>
+            )}
+            {test.explanationUrl && (
+              <Button small type="button" variant="ghost" disabled={savingVideo} onClick={() => void saveVideoLink("")} className="text-red-600 hover:bg-red-50 hover:text-red-700">
+                <Trash2 className="h-3.5 w-3.5" /> Remove
+              </Button>
+            )}
+            <Button type="submit" variant="primary" busy={savingVideo}>
+              Save link
+            </Button>
+          </div>
+        </form>
+      </Panel>
       <ErrorText message={error} />
 
       {!stats ? (
