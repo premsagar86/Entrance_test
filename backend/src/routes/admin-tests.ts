@@ -18,6 +18,7 @@ import { MAX_UPLOAD_BYTES, UploadError, validateUpload } from "../lib/upload/val
 import { extractText } from "../lib/parsers/extract.js";
 import { emitStudentEvent } from "../lib/live-events.js";
 import { requireOwnedQuestion, requireOwnedTest } from "../lib/admin-scope.js";
+import { parseYouTubeUrl } from "../lib/youtube.js";
 
 export const adminTestsRouter = Router();
 
@@ -33,6 +34,7 @@ const testCreateSchema = z
     endAt: z.iso.datetime().optional(),
     holdResults: z.boolean().optional(),
     showAnswers: z.boolean().optional(),
+    explanationUrl: z.string().max(500).nullable().optional(),
     tabSwitchGuard: z.boolean().optional(),
   })
   .refine((v) => !v.startAt || !v.endAt || new Date(v.endAt) > new Date(v.startAt), "End must be after start");
@@ -45,6 +47,7 @@ const testPatchSchema = z.strictObject({
   endAt: z.iso.datetime().nullable().optional(),
   holdResults: z.boolean().optional(),
   showAnswers: z.boolean().optional(),
+  explanationUrl: z.string().max(500).nullable().optional(),
   tabSwitchGuard: z.boolean().optional(),
   status: z.enum(["DRAFT", "PUBLISHED", "CLOSED"]).optional(),
 });
@@ -104,6 +107,8 @@ adminTestsRouter.post(
   route(async (req, res) => {
     const admin = await requireAdmin(req);
     const b = parseJson(req, testCreateSchema);
+    const parsedUrl = parseYouTubeUrl(b.explanationUrl);
+    if (!parsedUrl.ok) throw new HttpError(400, "Enter a valid YouTube video link");
     const t = await db.test.create({
       data: {
         adminId: admin.userId,
@@ -114,6 +119,7 @@ adminTestsRouter.post(
         endAt: b.endAt ? new Date(b.endAt) : null,
         holdResults: b.holdResults ?? false,
         showAnswers: b.showAnswers ?? false,
+        explanationUrl: parsedUrl.url,
         tabSwitchGuard: b.tabSwitchGuard ?? true,
       },
       select: { id: true },
@@ -144,6 +150,8 @@ adminTestsRouter.patch(
     const id = parseParam(idSchema, req.params.id);
     const b = parseJson(req, testPatchSchema);
     const existing = await requireOwnedTest(id, admin.userId);
+    const parsedUrl = b.explanationUrl === undefined ? null : parseYouTubeUrl(b.explanationUrl);
+    if (parsedUrl && !parsedUrl.ok) throw new HttpError(400, "Enter a valid YouTube video link");
 
     const start = b.startAt === undefined ? existing.startAt : b.startAt ? new Date(b.startAt) : null;
     const end = b.endAt === undefined ? existing.endAt : b.endAt ? new Date(b.endAt) : null;
@@ -158,6 +166,7 @@ adminTestsRouter.patch(
           ...(b.negativeMarking !== undefined && { negativeMarking: b.negativeMarking }),
           ...(b.holdResults !== undefined && { holdResults: b.holdResults }),
           ...(b.showAnswers !== undefined && { showAnswers: b.showAnswers }),
+          ...(parsedUrl && parsedUrl.ok && { explanationUrl: parsedUrl.url }),
           ...(b.tabSwitchGuard !== undefined && { tabSwitchGuard: b.tabSwitchGuard }),
           ...(b.status !== undefined && { status: b.status }),
           ...(b.startAt !== undefined && { startAt: start }),
@@ -168,7 +177,7 @@ adminTestsRouter.patch(
     });
     await audit(`admin:${admin.userId}`, "test.update", { id });
     emitStudentEvent("tests", { testId: id, adminId: admin.userId });
-    if (b.holdResults !== undefined || b.showAnswers !== undefined || b.status !== undefined) {
+    if (b.holdResults !== undefined || b.showAnswers !== undefined || b.explanationUrl !== undefined || b.status !== undefined) {
       emitStudentEvent("results", { testId: id, adminId: admin.userId });
     }
     return res.json({ ok: true });

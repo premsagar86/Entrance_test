@@ -42,7 +42,7 @@ export interface QuestionStat {
 }
 
 export interface TestResults {
-  test: { id: string; title: string; status: string; totalMarks: number; questionCount: number; holdResults: boolean; showAnswers: boolean; tabSwitchGuard: boolean; resultsReleasedAt: string | null };
+  test: { id: string; title: string; status: string; totalMarks: number; questionCount: number; holdResults: boolean; showAnswers: boolean; explanationUrl: string | null; tabSwitchGuard: boolean; resultsReleasedAt: string | null };
   rows: ResultRow[];
   notStarted: PersonRow[];
   inProgress: PersonRow[];
@@ -184,7 +184,7 @@ export async function loadTestResults(testId: string, adminId?: string): Promise
   });
 
   return {
-    test: { id: test.id, title: test.title, status: test.status, totalMarks, questionCount: qCount, holdResults: test.holdResults, showAnswers: test.showAnswers, tabSwitchGuard: test.tabSwitchGuard, resultsReleasedAt: test.resultsReleasedAt ? test.resultsReleasedAt.toISOString() : null },
+    test: { id: test.id, title: test.title, status: test.status, totalMarks, questionCount: qCount, holdResults: test.holdResults, showAnswers: test.showAnswers, explanationUrl: test.explanationUrl ?? null, tabSwitchGuard: test.tabSwitchGuard, resultsReleasedAt: test.resultsReleasedAt ? test.resultsReleasedAt.toISOString() : null },
     rows,
     notStarted,
     inProgress,

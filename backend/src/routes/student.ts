@@ -107,6 +107,7 @@ studentRouter.get(
         endAt: true,
         holdResults: true,
         showAnswers: true,
+        explanationUrl: true,
         resultsReleasedAt: true,
         tabSwitchGuard: true,
         _count: { select: { questions: true } },
@@ -148,6 +149,7 @@ studentRouter.get(
         tabSwitchGuard: test.tabSwitchGuard,
         resultVisible: visible,
         showAnswers: visible && test.showAnswers,
+        explanationUrl: visible ? test.explanationUrl ?? null : null,
         score: visible ? a?.score ?? null : null,
       };
     });
@@ -421,6 +423,7 @@ studentRouter.get(
       ...base,
       released: true,
       showAnswers: attempt.test.showAnswers,
+      explanationUrl: attempt.test.explanationUrl ?? null,
       negativeMarking,
       score,
       totalMarks: total,
@@ -441,7 +444,7 @@ studentRouter.get(
       where: { studentId, status: { not: "IN_PROGRESS" } },
       orderBy: { submittedAt: "desc" },
       take: 100,
-      select: { id: true, score: true, status: true, submittedAt: true, violationCount: true, terminationReason: true, test: { select: { title: true, totalMarks: true, holdResults: true, showAnswers: true, resultsReleasedAt: true } } },
+      select: { id: true, score: true, status: true, submittedAt: true, violationCount: true, terminationReason: true, test: { select: { title: true, totalMarks: true, holdResults: true, showAnswers: true, explanationUrl: true, resultsReleasedAt: true } } },
     });
     return res.json({
       items: attempts.map((a) => {
@@ -455,6 +458,7 @@ studentRouter.get(
           terminationReason: a.terminationReason,
           released: visible,
           showAnswers: visible && a.test.showAnswers,
+          explanationUrl: visible ? a.test.explanationUrl ?? null : null,
           score: visible ? a.score : null,
           totalMarks: visible ? a.test.totalMarks : null,
         };
