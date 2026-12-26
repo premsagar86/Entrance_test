@@ -269,7 +269,7 @@ export default function StudentDetailPage() {
                     className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
+                      <div className="min-w-0 flex-1 basis-56">
                         <div className="flex flex-wrap items-center gap-2">
                           <Link href={`/admin/tests/${t.testId}`} className="truncate font-semibold text-slate-900 hover:text-brand-600">
                             {t.title}

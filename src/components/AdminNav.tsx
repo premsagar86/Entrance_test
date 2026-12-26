@@ -99,7 +99,7 @@ export function SuperAdminShell({ name, children }: { name: string; children: Re
               <p className="text-lg font-extrabold leading-none tracking-tight text-slate-900 sm:text-xl">
                 INFONIS<span className="text-brand-600">/</span>
               </p>
-              <p className="mt-0.5 truncate font-mono text-[10px] uppercase tracking-[0.2em] text-brand-600">Super Admin</p>
+              <p className="mt-0.5 truncate font-mono text-[11px] uppercase tracking-[0.2em] text-brand-600">Super Admin</p>
             </div>
           </div>
 
@@ -232,7 +232,7 @@ function PortalSidebar({
             <p className="text-xl font-extrabold leading-none tracking-tight text-slate-900">
               INFONIS<span className="text-brand-600">/</span>
             </p>
-            <p className="mt-1 font-mono text-[10px] uppercase tracking-[0.2em] text-slate-400">{panelLabel}</p>
+            <p className="mt-1 font-mono text-[11px] uppercase tracking-[0.2em] text-slate-400">{panelLabel}</p>
           </div>
         )}
       </div>

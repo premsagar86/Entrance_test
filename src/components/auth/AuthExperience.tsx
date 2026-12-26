@@ -120,6 +120,7 @@ function StudentAuthCard({ initialView }: { initialView: StudentView }) {
   return (
     <div className="auth-stage flex min-h-dvh flex-col items-center justify-center px-3 py-5 sm:px-4 sm:py-6">
       <div className="mb-4 text-center sm:mb-5">
+        <div className="auth-brand">
         <Image
           src="/logo.png"
           alt="Infonis logo"
@@ -128,9 +129,10 @@ function StudentAuthCard({ initialView }: { initialView: StudentView }) {
           unoptimized
           className="mx-auto mb-2.5 h-12 w-12 rounded-xl shadow-md"
         />
-        <p className="font-mono text-[10px] uppercase tracking-[0.26em] text-brand-300/80 sm:text-[11px] sm:tracking-[0.3em]">
+        <p className="font-mono text-[11px] uppercase tracking-[0.26em] text-brand-300/80 sm:text-[11px] sm:tracking-[0.3em]">
           Infonis Test Platform
         </p>
+        </div>
         <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-white sm:mt-2 sm:text-4xl">
           Student{" "}
           <span className="bg-gradient-to-r from-brand-300 to-amber-300 bg-clip-text text-transparent">
@@ -240,7 +242,7 @@ function StudentAuthCard({ initialView }: { initialView: StudentView }) {
             className={`auth__pane auth__pane--admin ${paneSide === "right" ? "is-on" : "pointer-events-none"}`}
             aria-label="Student sign up"
           >
-            <Heading title="Create account" subtitle="Enter your details and batch to get started." />
+            <Heading title="Create account" subtitle="You will sign in with your roll number and date of birth." />
             <StudentSignupForm onSwitchToSignIn={() => go("signin")} />
           </motion.section>
         </motion.div>
@@ -253,6 +255,7 @@ function AdminAuthCard() {
   return (
     <div className="auth-stage flex min-h-dvh flex-col items-center justify-center px-3 py-5 sm:px-4 sm:py-6">
       <div className="mb-4 text-center sm:mb-5">
+        <div className="auth-brand">
         <Image
           src="/logo.png"
           alt="Infonis logo"
@@ -261,9 +264,10 @@ function AdminAuthCard() {
           unoptimized
           className="mx-auto mb-2.5 h-12 w-12 rounded-xl shadow-md"
         />
-        <p className="font-mono text-[10px] uppercase tracking-[0.26em] text-brand-300/80 sm:text-[11px] sm:tracking-[0.3em]">
+        <p className="font-mono text-[11px] uppercase tracking-[0.26em] text-brand-300/80 sm:text-[11px] sm:tracking-[0.3em]">
           Infonis Test Platform
         </p>
+        </div>
         <h1 className="mt-1.5 text-2xl font-bold tracking-tight text-white sm:mt-2 sm:text-4xl">
           Admin <span className="bg-gradient-to-r from-brand-300 to-amber-300 bg-clip-text text-transparent">sign in</span>
         </h1>

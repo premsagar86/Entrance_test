@@ -652,7 +652,7 @@ export function TestRunner({ testId }: { testId: string }) {
         <div className="w-full max-w-lg rounded-3xl border border-orange-100 bg-surface/95 p-6 shadow-[0_30px_80px_-30px_rgba(234,88,12,0.45)] backdrop-blur sm:p-8">
           <Logo />
           <h1 className="mt-6 text-2xl font-semibold tracking-tight">{info.title}</h1>
-          <dl className="mt-5 grid grid-cols-3 gap-3 text-sm">
+          <dl className="mt-5 grid grid-cols-1 gap-3 text-sm min-[420px]:grid-cols-3">
             <SpringIn delay={0.04} className="rounded-xl bg-gradient-to-br from-brand-50 to-white p-3 ring-1 ring-brand-100"><dt className="text-slate-500">Duration</dt><dd className="mt-0.5 font-mono text-lg font-bold">{info.durationMin} min</dd></SpringIn>
             <SpringIn delay={0.08} className="rounded-xl bg-gradient-to-br from-amber-50 to-white p-3 ring-1 ring-amber-100"><dt className="text-slate-500">Questions</dt><dd className="mt-0.5 font-mono text-lg font-bold">{info.questionCount}</dd></SpringIn>
             <SpringIn delay={0.12} className={`rounded-xl bg-gradient-to-br p-3 ring-1 ${info.state === "in_progress" ? "from-amber-50 to-white ring-amber-200" : "from-slate-50 to-white ring-slate-200"}`}>

@@ -10,6 +10,7 @@ import { SPRING_UI } from "@/components/motion";
 // import { resolveTurnstileSiteKey, Turnstile } from "@/components/Turnstile";
 import { ErrorText, SubmitButton } from "@/components/ui";
 import { FloatField } from "@/components/auth/FloatField";
+import { LegalNotice } from "@/components/auth/LegalNotice";
 
 const stg = (i: number) => ({ "--i": i }) as CSSProperties;
 
@@ -88,6 +89,7 @@ export function StudentLoginForm({ onSwitchToSignUp }: { active: boolean; turnst
       )}
       <div className="stg pt-1" style={stg(2)}>
         <SubmitButton busy={busy}>Sign in</SubmitButton>
+        <LegalNotice action="signing in" />
       </div>
       <p className="stg text-center text-xs text-slate-500" style={stg(3)}>
         {onSwitchToSignUp ? (

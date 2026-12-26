@@ -15,13 +15,13 @@ export function PageHeader({ title, subtitle, action, back, icon: Icon }: { titl
         </Link>
       )}
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3.5">
+        <div className="flex min-w-0 items-start gap-3.5">
           {Icon && (
             <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-brand-600 to-amber-500 text-white shadow-[0_8px_20px_-8px_rgba(234,88,12,0.65)]">
               <Icon className="h-5 w-5" />
             </span>
           )}
-          <div>
+          <div className="min-w-0 break-words">
             <h1 className="text-2xl font-bold tracking-tight text-slate-900 sm:text-[1.7rem]">{title}</h1>
             <motion.div
               initial={{ scaleX: 0 }}

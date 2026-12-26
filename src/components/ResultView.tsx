@@ -321,8 +321,8 @@ export function ResultView({ attemptId }: { attemptId: string }) {
                           transition={{ ...SPRING_SOFT, delay: Math.min(i, 10) * 0.02 }}
                           className={`rounded-xl border p-3.5 sm:p-4 ${cardTone}`}
                         >
-                          <div className="flex items-start justify-between gap-3">
-                            <p className="whitespace-pre-wrap text-sm font-medium text-slate-900">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <p className="min-w-0 flex-1 basis-52 whitespace-pre-wrap break-words text-sm font-medium text-slate-900">
                               <span className="mr-1.5 font-mono font-semibold text-slate-500">Q{number}</span>
                               {q.text}
                             </p>
@@ -351,7 +351,7 @@ export function ResultView({ attemptId }: { attemptId: string }) {
                           </div>
 
                           <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
-                            <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 break-words [&>span]:min-w-0">
                               <span>
                                 Chosen:{" "}
                                 <strong className={status === "wrong" ? "text-red-700" : status === "correct" ? "text-emerald-800" : "text-slate-700"}>

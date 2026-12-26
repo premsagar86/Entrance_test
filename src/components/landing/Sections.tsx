@@ -201,6 +201,10 @@ export function Footer() {
       </div>
       <div className="border-t border-white/10 px-4 py-5 text-center text-xs text-slate-500">
         &copy; {new Date().getFullYear()} Infonis. Need access? Contact your institute to be registered.
+        <nav aria-label="Legal" className="mt-2 flex justify-center gap-4">
+          <Link href="/privacy" className={link}>Privacy Policy</Link>
+          <Link href="/terms" className={link}>Terms and Conditions</Link>
+        </nav>
       </div>
     </footer>
   );

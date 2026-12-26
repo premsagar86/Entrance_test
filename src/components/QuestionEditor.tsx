@@ -100,7 +100,7 @@ export function QuestionCard({ q, index, editable, onChanged, onDelete }: { q: Q
           </div>
         )}
       </div>
-      <p className="mt-2 whitespace-pre-wrap font-medium">{q.text}</p>
+      <p className="mt-2 whitespace-pre-wrap break-words font-medium">{q.text}</p>
       {editable && noKey && <p className="mt-3 text-xs font-medium text-amber-700">Click the correct option to set the answer key.</p>}
       <ul className="mt-3 space-y-1.5 text-sm">
         {q.options.map((o, i) => {

@@ -397,7 +397,7 @@ export default function ResultsPage() {
                         title={`${n} student${n === 1 ? "" : "s"} (${i * 10}–${i * 10 + 10}%)`}
                         style={{ height: `${(n / maxBucket) * 100}%`, minHeight: n ? 4 : 0 }}
                       />
-                      <span className="text-[10px] text-slate-400">{i * 10}</span>
+                      <span className="text-[11px] text-slate-400">{i * 10}</span>
                     </button>
                   );
                 })}
@@ -472,7 +472,7 @@ export default function ResultsPage() {
         {tab === "results" && (
           rows.length === 0 ? <Empty title={data.rows.length ? "No students match your filters" : "No submissions yet"} /> : (
             <>
-              <div className="space-y-3 md:hidden">
+              <div className="space-y-3 xl:hidden">
                 {rows.map((r) => {
                   const isOpen = open === r.attemptId;
                   return (
@@ -515,7 +515,7 @@ export default function ResultsPage() {
                 })}
               </div>
 
-              <div className="hidden overflow-x-auto md:block">
+              <div className="hidden overflow-x-auto xl:block">
                 <table className="tbl min-w-[760px]">
                 <thead>
                   <tr>

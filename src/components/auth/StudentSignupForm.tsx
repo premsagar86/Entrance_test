@@ -2,13 +2,14 @@
 
 import { useEffect, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronDown, Hash, Mail, User } from "lucide-react";
+import { Hash, Mail, User } from "lucide-react";
 import { motion } from "motion/react";
 import { api, postJson } from "@/lib/client-api";
 import { ACADEMIC_YEARS } from "@/lib/academic-years";
 import { SPRING_UI } from "@/components/motion";
 import { ErrorText, SubmitButton } from "@/components/ui";
-import { FloatField } from "@/components/auth/FloatField";
+import { FloatField, SelectField } from "@/components/auth/FloatField";
+import { LegalNotice } from "@/components/auth/LegalNotice";
 
 interface CollegeOption {
   id: string;
@@ -131,149 +132,83 @@ export function StudentSignupForm({ onSwitchToSignIn }: { onSwitchToSignIn: () =
   }
 
   return (
-    <form onSubmit={onSubmit} className="min-w-0 space-y-3">
+    <form onSubmit={onSubmit} className="grid min-w-0 grid-cols-2 gap-x-4 gap-y-2">
       {(colleges.length > 1 || (collegesLoaded && colleges.length === 1)) && (
-        <div className="stg" style={stg(0)}>
-          <label className="relative block pt-4">
-            <span className="pointer-events-none absolute left-0 top-0 font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-              College / Institute
-            </span>
-            <select
-              required
-              value={selectedAdminId}
-              onChange={(e) => {
-                setSelectedAdminId(e.target.value);
-                setSelectedBatch("");
-              }}
-              aria-label="College or Institute"
-              className="h-9 w-full appearance-none border-b border-slate-300 bg-transparent pr-8 text-[14px] text-slate-900 outline-none transition-colors focus:border-brand-600 sm:text-[15px]"
-            >
-              <option value="" disabled>
-                Select your college...
+        <div className="stg col-span-2" style={stg(0)}>
+          <SelectField
+            label="College / Institute"
+            value={selectedAdminId}
+            onChange={(e) => {
+              setSelectedAdminId(e.target.value);
+              setSelectedBatch("");
+            }}
+          >
+            <option value="" disabled>
+              Select your college...
+            </option>
+            {colleges.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.college}
               </option>
-              {colleges.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.college}
-                </option>
-              ))}
-            </select>
-            <ChevronDown className="pointer-events-none absolute bottom-2.5 right-0 h-4 w-4 text-slate-400" />
-          </label>
+            ))}
+          </SelectField>
         </div>
       )}
 
-      <div className="stg" style={stg(1)}>
-        <FloatField
-          label="Full name"
-          icon={User}
-          type="text"
-          autoComplete="name"
-          maxLength={120}
-          required
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
+      <div className="stg col-span-2" style={stg(1)}>
+        <FloatField label="Full name" icon={User} type="text" autoComplete="name" maxLength={120} required value={name} onChange={(e) => setName(e.target.value)} />
       </div>
 
-      <div className="stg" style={stg(2)}>
-        <FloatField
-          label="Email"
-          icon={Mail}
-          type="email"
-          autoComplete="email"
-          maxLength={254}
-          required
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
+      <div className="stg col-span-2" style={stg(2)}>
+        <FloatField label="Email" icon={Mail} type="email" autoComplete="email" maxLength={254} required value={email} onChange={(e) => setEmail(e.target.value)} />
       </div>
 
-      <div className="stg" style={stg(3)}>
-        <FloatField
-          label="Roll number"
-          icon={Hash}
-          type="text"
-          autoComplete="off"
-          maxLength={40}
-          required
-          hint="Your roll number is your login ID."
-          value={rollNo}
-          onChange={(e) => setRollNo(e.target.value)}
-        />
+      <div className="stg col-span-2 min-[360px]:col-span-1" style={stg(3)}>
+        <FloatField label="Roll number" icon={Hash} type="text" autoComplete="username" maxLength={40} required value={rollNo} onChange={(e) => setRollNo(e.target.value)} />
       </div>
 
-      <div className="stg" style={stg(3)}>
-        <FloatField
-          label="Date of birth"
-          alwaysFloat
-          type="date"
-          autoComplete="bday"
-          required
-          hint="Your date of birth is your login password."
-          value={dob}
-          onChange={(e) => setDob(e.target.value)}
-        />
+      <div className="stg col-span-2 min-[360px]:col-span-1" style={stg(3)}>
+        <FloatField label="Date of birth" alwaysFloat type="date" autoComplete="bday" required value={dob} onChange={(e) => setDob(e.target.value)} />
       </div>
 
-      <div className="stg grid gap-3 sm:grid-cols-2" style={stg(4)}>
-        <label className="relative block pt-5">
-          <span className="pointer-events-none absolute left-0 top-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-            Year
-          </span>
-          <select
-            required
-            value={selectedYear}
-            onChange={(e) => setSelectedYear(e.target.value)}
-            aria-label="Year"
-            className="h-10 w-full appearance-none border-b border-slate-300 bg-transparent pr-8 text-[15px] text-slate-900 outline-none transition-colors focus:border-brand-600"
-          >
-            <option value="" disabled>
-              Select year...
+      <div className="stg col-span-2 min-[360px]:col-span-1" style={stg(4)}>
+        <SelectField label="Year" value={selectedYear} onChange={(e) => setSelectedYear(e.target.value)}>
+          <option value="" disabled>
+            Select year...
+          </option>
+          {ACADEMIC_YEARS.map((y) => (
+            <option key={y.value} value={y.value}>
+              {y.label}
             </option>
-            {ACADEMIC_YEARS.map((y) => (
-              <option key={y.value} value={y.value}>
-                {y.label}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="pointer-events-none absolute bottom-3 right-0 h-4 w-4 text-slate-400" />
-        </label>
+          ))}
+        </SelectField>
+      </div>
 
-        <label className="relative block pt-5">
-          <span className="pointer-events-none absolute left-0 top-1 font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">
-            Batch / Section
-          </span>
-          <select
-            required
-            value={selectedBatch}
-            onChange={(e) => setSelectedBatch(e.target.value)}
-            aria-label="Batch"
-            className="h-10 w-full appearance-none border-b border-slate-300 bg-transparent pr-8 text-[15px] text-slate-900 outline-none transition-colors focus:border-brand-600"
-          >
-            <option value="" disabled>
-              Select section...
+      <div className="stg col-span-2 min-[360px]:col-span-1" style={stg(4)}>
+        <SelectField label="Batch / Section" value={selectedBatch} onChange={(e) => setSelectedBatch(e.target.value)}>
+          <option value="" disabled>
+            Select section...
+          </option>
+          {batches.map((b) => (
+            <option key={b} value={b}>
+              {b}
             </option>
-            {batches.map((b) => (
-              <option key={b} value={b}>
-                {b}
-              </option>
-            ))}
-          </select>
-          <ChevronDown className="pointer-events-none absolute bottom-3 right-0 h-4 w-4 text-slate-400" />
-        </label>
+          ))}
+        </SelectField>
       </div>
 
       {error && (
-        <motion.div key={errKey} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={SPRING_UI}>
+        <motion.div key={errKey} initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={SPRING_UI} className="col-span-2">
           <ErrorText message={error} />
         </motion.div>
       )}
 
-      <div className="stg pt-1" style={stg(5)}>
+      <div className="stg col-span-2 pt-2" style={stg(5)}>
         <SubmitButton busy={busy}>Create student account</SubmitButton>
+        <LegalNotice action="creating an account" />
       </div>
 
-      <p className="stg text-center text-xs text-slate-500" style={stg(6)}>
+      <p className="stg col-span-2 text-center text-xs text-slate-500" style={stg(6)}>
         Already registered?{" "}
         <button type="button" onClick={onSwitchToSignIn} className="font-semibold text-brand-600 hover:underline">
           Sign in instead

@@ -214,7 +214,7 @@ export default async function AdminHome() {
                   </div>
                 ))}
               </div>
-              <div className="mt-2 flex gap-1 font-mono text-[10px] text-slate-400 sm:gap-2 sm:text-[11px]">
+              <div className="mt-2 flex gap-1 font-mono text-[11px] text-slate-400 sm:gap-2 sm:text-[11px]">
                 {buckets.map((_, i) => (
                   <span key={i} className="flex-1 text-center">{i * 10}</span>
                 ))}

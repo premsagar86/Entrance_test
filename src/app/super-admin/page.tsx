@@ -288,7 +288,7 @@ export default function SuperAdminDashboardPage() {
             ) : (
               <>
                 {/* Mobile cards */}
-                <div className="space-y-3 md:hidden">
+                <div className="space-y-3 lg:hidden">
                   {admins.map((a) => {
                     const isOpen = expandedId === a.id;
                     return (
@@ -349,7 +349,7 @@ export default function SuperAdminDashboardPage() {
                 </div>
 
                 {/* Desktop table */}
-                <div className="hidden overflow-x-auto md:block">
+                <div className="hidden overflow-x-auto lg:block">
                   <table className="tbl min-w-[860px]">
                     <thead>
                       <tr>
@@ -493,7 +493,7 @@ function KpiCard({
 }) {
   return (
     <SpringIn className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-      <div className="flex items-center gap-3">
+      <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-center">
         <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${tone}`}>
           <Icon className="h-5 w-5" />
         </span>

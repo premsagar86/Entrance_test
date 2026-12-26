@@ -219,3 +219,32 @@ html:has(.landing) { scroll-behavior: smooth; }
   from { transform: scaleX(0); }
   to { transform: scaleX(1); }
 }
+
+/* ------------------------------- Responsive ------------------------------- */
+/* Grid items default to min-width:auto, so one long line can stretch a column
+   past the screen. Let every grid item shrink to its track instead. */
+:where(.grid) > * { min-width: 0; }
+
+/* Show long names, titles and emails in full: wrap them rather than cut them
+   off with an ellipsis. Declared after the utilities so it overrides them. */
+html .truncate,
+html .line-clamp-1,
+html .sm\:truncate {
+  min-width: 0;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: break-word;
+  -webkit-line-clamp: unset;
+}
+
+/* Short laptop screens: drop the logo block and tighten the card so the whole
+   sign-up form is visible without scrolling. */
+@media (min-width: 768px) and (max-height: 820px) {
+  .auth-brand { display: none; }
+  .auth-stage { padding-top: 8px; padding-bottom: 8px; }
+  .auth-stage h1 { margin-top: 0; font-size: 1.5rem; line-height: 2rem; }
+  .auth { min-height: 540px; height: clamp(540px, calc(100dvh - 80px), 680px); }
+  .auth__pane { padding-top: 12px; padding-bottom: 12px; }
+  .auth__pane form { row-gap: 0; }
+}

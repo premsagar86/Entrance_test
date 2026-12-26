@@ -458,7 +458,7 @@ export function StudentDashboard({ profile }: { profile: { name: string; rollNo?
           {/* Stats */}
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
             {stats.map(({ label, value, icon: Icon, color }, idx) => (
-              <SpringIn key={label} delay={idx * 0.04} className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <SpringIn key={label} delay={idx * 0.04} className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
                 <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${color}`}>
                   <Icon className="h-5 w-5" />
                 </span>
@@ -473,7 +473,7 @@ export function StudentDashboard({ profile }: { profile: { name: string; rollNo?
           <div className="grid gap-6 xl:grid-cols-[1fr_300px]">
             {/* Tests feed */}
             <section className="min-w-0">
-              <div role="tablist" className="mb-4 flex gap-1 overflow-x-auto rounded-xl border border-slate-200 bg-white p-1">
+              <div role="tablist" className="mb-4 flex flex-wrap gap-1 rounded-xl border border-slate-200 bg-white p-1">
                 {TABS.map(({ key, label }) => (
                   <button
                     key={key}

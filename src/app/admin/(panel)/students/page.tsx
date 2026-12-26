@@ -600,7 +600,7 @@ export default function StudentsPage() {
         )}
 
         {/* Row 1: Search, Batch/Section, Test scope, Sort */}
-        <div className="grid gap-3 md:grid-cols-[minmax(0,1fr)_180px_220px_170px]">
+        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_180px_220px_170px]">
           <div className="relative min-w-0">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
             <input
@@ -822,7 +822,7 @@ export default function StudentsPage() {
           ) : (
             <>
               {/* Mobile cards */}
-              <div className="mb-3 flex items-center justify-between md:hidden">
+              <div className="mb-3 flex items-center justify-between xl:hidden">
                 <label className="flex items-center gap-2 text-xs font-medium text-slate-600">
                   <input
                     type="checkbox"
@@ -835,7 +835,7 @@ export default function StudentsPage() {
                 <span className="font-mono text-xs text-slate-400">{total} total</span>
               </div>
 
-              <div className={`space-y-3 transition-opacity md:hidden ${loading ? "opacity-60" : ""}`}>
+              <div className={`space-y-3 transition-opacity xl:hidden ${loading ? "opacity-60" : ""}`}>
                 {visibleItems.map((s) => (
                   <div key={s.id} className="rounded-xl border border-slate-200 bg-slate-50/40 p-3.5">
                     <div className="flex items-start gap-3">
@@ -895,7 +895,7 @@ export default function StudentsPage() {
               </div>
 
               {/* Desktop table */}
-              <div className={`hidden overflow-x-auto transition-opacity md:block ${loading ? "opacity-60" : ""}`}>
+              <div className={`hidden overflow-x-auto transition-opacity xl:block ${loading ? "opacity-60" : ""}`}>
                 <table className="tbl min-w-[780px]">
                   <thead>
                     <tr>
@@ -954,7 +954,7 @@ export default function StudentsPage() {
                         </td>
                         <td className="font-mono text-xs text-slate-700">
                           {s.testsCompleted}
-                          {s.lastSubmittedAt ? <span className="block text-[11px] text-slate-400">{formatDate(s.lastSubmittedAt)}</span> : null}
+                          {s.lastSubmittedAt ? <span className="block whitespace-nowrap text-[11px] text-slate-400">{formatDate(s.lastSubmittedAt)}</span> : null}
                         </td>
                         <td>
                           {s.avgPct === null ? (
