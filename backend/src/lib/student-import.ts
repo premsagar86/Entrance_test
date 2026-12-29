@@ -93,7 +93,11 @@ export function parseStudentImportCsv(text: string, pepper: string): ImportParse
       if (!year) return errors.push({ row: line, error: "Year must be 1, 2, 3, or 4" });
     }
 
-    const { email, name, rollNo, batch } = parsed.data;
+    const { email } = parsed.data;
+    // Student details are stored in capitals; email stays lowercase.
+    const name = parsed.data.name.toUpperCase();
+    const rollNo = parsed.data.rollNo.toUpperCase();
+    const batch = parsed.data.batch.toUpperCase();
     if (email && seen.has(email)) return errors.push({ row: line, error: "Duplicate email in file" });
     if (seenRoll.has(rollNo.toLowerCase())) return errors.push({ row: line, error: "Duplicate roll no in file" });
     if (email) seen.add(email);

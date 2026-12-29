@@ -6,7 +6,6 @@ import { parseJson, parseParam, route } from "../lib/http.js";
 import { audit } from "../lib/audit.js";
 import { normalizePhone } from "../lib/phone.js";
 import { hashPassword } from "../lib/crypto.js";
-import { invalidateCollegesCache } from "../lib/batch-cache.js";
 import { deleteStored } from "../lib/storage.js";
 import { clearOptionCountsCache } from "../lib/question-cache.js";
 import {
@@ -97,7 +96,6 @@ superAdminRouter.post(
         },
         select: { id: true, name: true, college: true, email: true, phone: true, inviteCode: true },
       });
-      invalidateCollegesCache();
       await audit(`superadmin:${actor.userId}`, "superadmin.admin_create", { targetAdminId: created.id, college });
       return res.status(201).json(created);
     } catch (e) {
@@ -147,7 +145,6 @@ superAdminRouter.patch(
         }
         return row;
       });
-      invalidateCollegesCache();
       await audit(`superadmin:${actor.userId}`, "superadmin.admin_update", { targetAdminId: id, isActive: b.isActive });
       return res.json(updated);
     } catch (e) {
@@ -198,7 +195,6 @@ superAdminRouter.delete(
 
     for (const path of docPaths) await deleteStored(path).catch(() => {});
     clearOptionCountsCache();
-    invalidateCollegesCache();
     await audit(`superadmin:${actor.userId}`, "superadmin.admin_delete", {
       targetAdminId: id,
       college: existing.college,

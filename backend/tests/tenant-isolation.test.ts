@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { matchesSubscriber } from "../src/lib/live-events.js";
 import { generateInviteCode, normalizeAdminSort, normalizeAdminStatus } from "../src/lib/super-admin.js";
-import { PRESET_BATCHES, getPublicBatches } from "../src/lib/batch-cache.js";
 
 describe("multi-admin tenant isolation & super-admin helpers", () => {
   it("isolates live SSE updates to students under the target adminId", () => {
@@ -21,8 +20,4 @@ describe("multi-admin tenant isolation & super-admin helpers", () => {
     assert.equal(normalizeAdminStatus("invalid"), "all");
   });
 
-  it("returns preset batches safely when no adminId filter is provided", async () => {
-    const items = await getPublicBatches(undefined);
-    assert.deepEqual(items, [...PRESET_BATCHES]);
-  });
 });

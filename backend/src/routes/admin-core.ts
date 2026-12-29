@@ -9,7 +9,8 @@ import { MISSING_DOB_HASH, hashDob, hashPassword, parseImportDob } from "../lib/
 import { MAX_IMPORT_BYTES, parseStudentImportCsv } from "../lib/student-import.js";
 import { PASS_PERCENT } from "../lib/results.js";
 import { emitStudentEvent } from "../lib/live-events.js";
-import { invalidateBatchesCache, mergePresetBatches } from "../lib/batch-cache.js";
+import { mergePresetBatches } from "../lib/batches.js";
+import { findIdsByRollNo, findTakenRollNos } from "../lib/roll-number.js";
 import { requireOwnedAttempt, requireOwnedStudent } from "../lib/admin-scope.js";
 import { csvCell } from "../lib/csv.js";
 import { normalizePerformanceBand } from "../lib/performance-bands.js";
@@ -277,16 +278,19 @@ adminCoreRouter.post(
     const body = parseJson(req, studentCreateSchema);
     const dob = parseImportDob(body.dob);
     if (!dob) return res.status(400).json({ error: "DOB must be YYYY-MM-DD or DD-MM-YYYY" });
-    const rollNo = body.rollNo.trim();
-    const section = (body.section ?? body.batch ?? "").trim();
+    const rollNo = body.rollNo.trim().toUpperCase();
+    const section = (body.section ?? body.batch ?? "").trim().toUpperCase();
     const email = body.email?.trim().toLowerCase() || null;
     const passwordHash = await hashPassword(rollNo.toLowerCase());
+    if ((await findIdsByRollNo(rollNo)).length > 0) {
+      return res.status(409).json({ error: "Roll number or email already exists" });
+    }
     try {
       const s = await db.student.create({
         data: {
           adminId: admin.userId,
           email,
-          name: body.name.trim(),
+          name: body.name.trim().toUpperCase(),
           rollNo,
           year: body.year ?? null,
           batch: section,
@@ -295,7 +299,6 @@ adminCoreRouter.post(
         },
         select: { id: true },
       });
-      invalidateBatchesCache(admin.userId);
       await audit(`admin:${admin.userId}`, "student.create", { id: s.id });
       return res.status(201).json({ id: s.id });
     } catch (e) {
@@ -322,9 +325,11 @@ adminCoreRouter.post(
     }
 
     const { valid, errors } = parsed;
-    const rowsWithHashes = valid.length > 0
+    const taken = await findTakenRollNos(valid.map((row) => row.rollNo));
+    const fresh = valid.filter((row) => !taken.has(row.rollNo));
+    const rowsWithHashes = fresh.length > 0
       ? await Promise.all(
-          valid.map(async (row) => ({
+          fresh.map(async (row) => ({
             ...row,
             adminId: admin.userId,
             passwordHash: row.rollNo ? await hashPassword(row.rollNo.trim().toLowerCase()) : null,
@@ -338,7 +343,6 @@ adminCoreRouter.post(
             skipDuplicates: true,
           })
         : { count: 0 };
-    if (result.count > 0) invalidateBatchesCache(admin.userId);
     await audit(`admin:${admin.userId}`, "student.import", { created: result.count, rejected: errors.length });
     return res.json({
       created: result.count,
@@ -358,11 +362,11 @@ adminCoreRouter.patch(
     const existing = await requireOwnedStudent(id, admin.userId);
 
     const { dob, email, name, rollNo, year, batch, section } = body;
-    const nextRollNo = rollNo === undefined ? existing.rollNo : rollNo?.trim() || null;
-    const nextBatch = section !== undefined ? section?.trim() || null : batch !== undefined ? batch?.trim() || null : undefined;
+    const nextRollNo = rollNo === undefined ? existing.rollNo : rollNo?.trim().toUpperCase() || null;
+    const nextBatch = section !== undefined ? section?.trim().toUpperCase() || null : batch !== undefined ? batch?.trim().toUpperCase() || null : undefined;
     const data: Record<string, unknown> = {
       ...(email !== undefined && { email: email ? email.trim().toLowerCase() : null }),
-      ...(name !== undefined && { name: name.trim() }),
+      ...(name !== undefined && { name: name.trim().toUpperCase() }),
       ...(rollNo !== undefined && { rollNo: nextRollNo }),
       ...(year !== undefined && { year }),
       ...(nextBatch !== undefined && { batch: nextBatch }),
@@ -385,6 +389,10 @@ adminCoreRouter.patch(
       return res.status(400).json({ error: "Roll number cannot be cleared when DOB and password are missing" });
     }
 
+    if (rollNo !== undefined && nextRollNo && (await findIdsByRollNo(nextRollNo, id)).length > 0) {
+      return res.status(409).json({ error: "Email or roll number already exists" });
+    }
+
     let updated;
     try {
       updated = await db.student.update({
@@ -397,7 +405,6 @@ adminCoreRouter.patch(
       if ((e as { code?: string }).code === "P2002") return res.status(409).json({ error: "Email or roll number already exists" });
       throw e;
     }
-    invalidateBatchesCache(admin.userId);
     await audit(`admin:${admin.userId}`, "student.update", { id });
     emitStudentEvent("profile", { studentId: id, adminId: admin.userId });
     const { dobHash, ...student } = updated;
@@ -420,7 +427,6 @@ adminCoreRouter.delete(
       return true;
     });
     if (!deleted) return res.status(404).json({ error: "Not found" });
-    invalidateBatchesCache(admin.userId);
     await audit(`admin:${admin.userId}`, "student.delete", { id });
     emitStudentEvent("profile", { studentId: id, adminId: admin.userId });
     return res.json({ ok: true });

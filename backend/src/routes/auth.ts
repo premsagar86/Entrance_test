@@ -1,52 +1,34 @@
-import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import { z } from "zod";
 import { db } from "../lib/db.js";
-import { env, envInt } from "../lib/env.js";
+import { envInt } from "../lib/env.js";
 import { assertSameOrigin } from "../lib/auth.js";
 import { clientIp, parseJson, route } from "../lib/http.js";
 import { hit } from "../lib/rate-limit.js";
 import { memClearKey, memHit, memRetryAfterSec } from "../lib/mem-limit.js";
 import {
-  MISSING_DOB_HASH,
-  hashDob,
-  hashPassword,
-  normalizeDob,
-  randomToken,
   safeEqual,
-  sha256,
   verifyPassword,
 } from "../lib/crypto.js";
 import { normalizePhone } from "../lib/phone.js";
-import { attachSessionCookie, buildSessionTimes, createSession, destroySession, getSession } from "../lib/session.js";
-import { getPublicBatches, getPublicColleges, noteBatchCached } from "../lib/batch-cache.js";
+import { mergePresetBatches } from "../lib/batches.js";
+import { findIdsByRollNo } from "../lib/roll-number.js";
+import { matchesClass } from "../lib/student-section.js";
+import { createSession, destroySession, getSession } from "../lib/session.js";
 import { audit } from "../lib/audit.js";
 
 export const authRouter = Router();
 
 const WINDOW = envInt("LOGIN_WINDOW_MS", 15 * 60_000, 1000);
 const IP_LIMIT = envInt("LOGIN_IP_LIMIT", 3000, 30);
-const SIGNUP_IP_LIMIT = envInt("SIGNUP_IP_LIMIT", 3000, 30);
 const EMAIL_LIMIT = envInt("LOGIN_EMAIL_LIMIT", 5, 1);
 const ADMIN_IP_LIMIT = envInt("ADMIN_LOGIN_IP_LIMIT", 10, 1);
 const ADMIN_EMAIL_LIMIT = envInt("ADMIN_LOGIN_EMAIL_LIMIT", 5, 1);
 
-const studentSignupSchema = z.strictObject({
-  name: z.string().trim().min(1).max(120),
-  email: z.email().max(254),
-  rollNo: z.string().trim().min(1).max(40),
-  year: z.coerce.number().int().min(1).max(4).optional(),
-  batch: z.string().trim().min(1).max(60),
-  inviteCode: z.string().trim().min(1).max(40).optional(),
-  adminId: z.string().trim().min(1).max(40).optional(),
-  password: z.string().min(8).max(128).optional(),
-  dob: z.string().max(10),
-  turnstile: z.string().max(2048).optional(),
-});
-
 const studentLoginSchema = z.strictObject({
   rollNo: z.string().trim().min(1).max(40),
-  dob: z.string().max(10),
+  year: z.coerce.number().int().min(1).max(4),
+  section: z.string().trim().min(1).max(60),
   turnstile: z.string().max(2048).optional(),
 });
 
@@ -59,56 +41,23 @@ const adminLoginSchema = z
   })
   .refine((v) => Boolean(v.phone ?? v.password), "Phone number is required");
 
-function detectUniqueConflict(err: unknown): "email" | "rollNo" | null {
-  const e = err as { code?: string; message?: string; meta?: { code?: string; message?: string; target?: string[] } };
-  const rawCode = e?.meta?.code ?? e?.code;
-  if (rawCode !== "23505" && rawCode !== "P2002" && rawCode !== "P2010") return null;
-  const text = `${e?.meta?.message ?? ""} ${e?.message ?? ""} ${(e?.meta?.target ?? []).join(",")}`.toLowerCase();
-  if (text.includes("roll_no") || text.includes("rollno")) return "rollNo";
-  if (text.includes("email") || rawCode === "P2002" || text.includes("23505")) return "email";
-  return null;
-}
-
-async function resolveTargetAdmin(opts: { inviteCode?: string; adminId?: string }): Promise<string | null> {
-  const colleges = await getPublicColleges();
-  if (opts.adminId) {
-    return colleges.find((c) => c.id === opts.adminId)?.id ?? null;
-  }
-  if (opts.inviteCode) {
-    const code = opts.inviteCode.trim().toUpperCase();
-    return colleges.find((c) => c.inviteCode.toUpperCase() === code)?.id ?? null;
-  }
-  // When only one active college admin exists, allow seamless signup without forcing code selection.
-  if (colleges.length === 1) return colleges[0].id;
-  return null;
-}
-
 authRouter.get("/config", (_req, res) => {
   res.setHeader("Cache-Control", "no-store");
   return res.json({ turnstileSiteKey: "" });
 });
 
-authRouter.get(
-  "/colleges",
-  route(async (_req, res) => {
-    const items = await getPublicColleges();
-    res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=30");
-    return res.json({ items });
-  }),
-);
+// Options for the sign-in dropdown. Cached so an exam-time login rush does not query per visit.
+let sectionsCache: { items: string[]; expiresAt: number } | null = null;
 
 authRouter.get(
-  "/batches",
-  route(async (req, res) => {
-    const code = typeof req.query.code === "string" ? req.query.code.trim() : "";
-    const adminIdParam = typeof req.query.adminId === "string" ? req.query.adminId.trim() : "";
-    const resolvedId = await resolveTargetAdmin({
-      ...(code ? { inviteCode: code } : {}),
-      ...(adminIdParam ? { adminId: adminIdParam } : {}),
-    });
-    const items = await getPublicBatches(resolvedId ?? undefined);
-    res.setHeader("Cache-Control", "public, max-age=15, stale-while-revalidate=30");
-    return res.json({ items });
+  "/sections",
+  route(async (_req, res) => {
+    if (!sectionsCache || sectionsCache.expiresAt <= Date.now()) {
+      const groups = await db.student.groupBy({ by: ["batch"], where: { batch: { not: null } } });
+      sectionsCache = { items: mergePresetBatches(groups.map((g) => g.batch ?? "")), expiresAt: Date.now() + 60_000 };
+    }
+    res.setHeader("Cache-Control", "no-store");
+    return res.json({ items: sectionsCache.items });
   }),
 );
 
@@ -144,99 +93,12 @@ authRouter.get(
   }),
 );
 
-/**
- * Self-service student signup (students only; linked strictly to one College Admin).
- * Inserts student + session in one atomic CTE.
- */
-authRouter.post(
-  "/student/signup",
-  route(async (req, res) => {
-    const ip = clientIp(req);
-    const body = parseJson(req, studentSignupSchema);
-    const email = body.email.trim().toLowerCase();
-    const rollNo = body.rollNo.trim();
-    const batch = body.batch.trim();
-
-    if (!memHit(`stu:signup:ip:${ip}`, SIGNUP_IP_LIMIT, WINDOW) || !memHit(`stu:signup:email:${email}`, 10, WINDOW)) {
-      res.setHeader("Retry-After", "60");
-      return res.status(429).json({ error: "Too many signup attempts. Please wait a moment and try again." });
-    }
-
-    const targetAdminId = await resolveTargetAdmin({
-      inviteCode: body.inviteCode,
-      adminId: body.adminId,
-    });
-    if (!targetAdminId) {
-      return res.status(400).json({ error: "Please select a valid college or institute code." });
-    }
-    // The college list is cached for a few seconds per instance; re-check so a suspended/deleted admin never gains students.
-    const stillActive = await db.admin.findFirst({ where: { id: targetAdminId, role: "ADMIN", isActive: true }, select: { id: true } });
-    if (!stillActive) {
-      return res.status(400).json({ error: "This college is not accepting signups right now." });
-    }
-
-    const dob = normalizeDob(body.dob);
-    if (!dob) return res.status(400).json({ error: "Invalid date of birth" });
-    const dobHash = hashDob(dob, env().DOB_PEPPER);
-
-    // Student password is always hashed into DB: custom password if supplied, else normalized rollNo.
-    const rawPassword = body.password?.trim() || rollNo.toLowerCase();
-    const passwordHash = await hashPassword(rawPassword);
-    const year = body.year ?? null;
-    const studentId = randomUUID();
-    const token = randomToken(32);
-    const idHash = sha256(token);
-    const times = buildSessionTimes("STUDENT");
-
-    let created: { id: string; name: string; email: string; rollNo: string | null; year: number | null; batch: string | null } | undefined;
-    try {
-      const rows = await db.$queryRaw<
-        Array<{ id: string; name: string; email: string; rollNo: string | null; year: number | null; batch: string | null }>
-      >`
-        WITH new_stu AS (
-          INSERT INTO students (id, admin_id, email, roll_no, name, dob_hash, password_hash, year, batch, "createdAt")
-          VALUES (${studentId}, ${targetAdminId}, ${email}, ${rollNo}, ${body.name.trim()}, ${dobHash}, ${passwordHash}, ${year}, ${batch}, now())
-          RETURNING id, name, email, roll_no AS "rollNo", year, batch
-        ),
-        new_sess AS (
-          INSERT INTO sessions (id_hash, user_type, user_id, expires_at, absolute_expires_at)
-          SELECT ${idHash}, 'STUDENT'::"UserType", id, ${times.expiresAt}, ${times.absoluteExpiresAt}
-          FROM new_stu
-        )
-        SELECT id, name, email, "rollNo", year, batch FROM new_stu`;
-      created = rows[0];
-    } catch (e) {
-      const conflict = detectUniqueConflict(e);
-      if (conflict === "rollNo") {
-        return res.status(409).json({ error: "This roll number is already registered. Please sign in." });
-      }
-      if (conflict === "email") {
-        return res.status(409).json({ error: "An account with this email already exists. Please sign in." });
-      }
-      throw e;
-    }
-
-    if (!created) throw new Error("Signup did not return student record");
-
-    noteBatchCached(targetAdminId, batch);
-    attachSessionCookie(res, "STUDENT", created.id, idHash, token, times);
-    void audit(`student:${created.id}`, "student.signup.ok", { adminId: targetAdminId });
-    return res.status(201).json({
-      ok: true,
-      name: created.name,
-      email: created.email,
-      rollNo: created.rollNo,
-      batch: created.batch,
-    });
-  }),
-);
-
 authRouter.post(
   "/student/login",
   route(async (req, res) => {
     const ip = clientIp(req);
     const body = parseJson(req, studentLoginSchema);
-    const rollNo = body.rollNo.trim();
+    const rollNo = body.rollNo.trim().toUpperCase();
     const failKey = `stu:fail:${rollNo.toLowerCase()}`;
 
     if (!memHit(`stu:ip:${ip}`, IP_LIMIT, WINDOW)) {
@@ -249,12 +111,12 @@ authRouter.post(
       return res.status(429).json({ error: "Too many attempts. Try again later." });
     }
 
-    const student = await db.student.findUnique({ where: { rollNo } });
-    const dob = normalizeDob(body.dob);
-    const candidate = hashDob(dob ?? "invalid", env().DOB_PEPPER);
-    const ok = !!student && !!dob && student.dobHash !== MISSING_DOB_HASH && safeEqual(candidate, student.dobHash);
-
-    if (!ok || !student) {
+    let student = await db.student.findUnique({ where: { rollNo } });
+    if (!student) {
+      const ids = await findIdsByRollNo(rollNo);
+      if (ids.length === 1) student = await db.student.findUnique({ where: { id: ids[0] } });
+    }
+    if (!student || !matchesClass(student, body.year, body.section)) {
       memHit(failKey, EMAIL_LIMIT, WINDOW);
       void audit("anonymous", "student.login.failed");
       return res.status(401).json({ error: "Invalid credentials" });

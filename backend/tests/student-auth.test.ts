@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { hashPassword, verifyPassword } from "../src/lib/crypto.js";
 import { clearMemLimits, memHit, memRetryAfterSec } from "../src/lib/mem-limit.js";
-import { PRESET_BATCHES, mergePresetBatches } from "../src/lib/batch-cache.js";
+import { PRESET_BATCHES, mergePresetBatches } from "../src/lib/batches.js";
+import { matchesClass } from "../src/lib/student-section.js";
 
 describe("student password hashing & burst limiting", () => {
   it("hashes and verifies student passwords using salted scrypt", async () => {
@@ -41,5 +42,20 @@ describe("student password hashing & burst limiting", () => {
     const merged = mergePresetBatches(["ECE-A", "CSE-C3", "AIML-B"]);
     assert.deepEqual(merged.slice(0, 13), [...PRESET_BATCHES]);
     assert.deepEqual(merged.slice(13), ["AIML-B", "ECE-A"]);
+  });
+});
+
+describe("student year and section sign-in", () => {
+  const student = { year: 3, batch: "CSE-C3" };
+
+  it("accepts the registered year and section", () => {
+    assert.equal(matchesClass(student, 3, "CSE-C3"), true);
+    assert.equal(matchesClass({ year: null, batch: "CSE-A" }, 2, "CSE-A"), true);
+  });
+
+  it("rejects another year or section, or a student without a section", () => {
+    assert.equal(matchesClass(student, 2, "CSE-C3"), false);
+    assert.equal(matchesClass(student, 3, "CSE-C2"), false);
+    assert.equal(matchesClass({ year: 3, batch: null }, 3, "CSE-A"), false);
   });
 });

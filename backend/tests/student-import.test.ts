@@ -18,7 +18,7 @@ describe("backend student CSV import parser", () => {
     assert.deepEqual(res.valid, [
       {
         email: null,
-        name: "Asha Verma",
+        name: "ASHA VERMA",
         rollNo: "2024-001",
         year: null,
         batch: "CSE-A",
@@ -26,7 +26,7 @@ describe("backend student CSV import parser", () => {
       },
       {
         email: null,
-        name: "Vikram Rao",
+        name: "VIKRAM RAO",
         rollNo: "2024-002",
         year: null,
         batch: "CSE-B",
@@ -47,7 +47,7 @@ describe("backend student CSV import parser", () => {
     assert.equal(res.valid.length, 1);
     assert.deepEqual(res.valid[0], {
       email: "neha@example.com",
-      name: "Neha Singh",
+      name: "NEHA SINGH",
       rollNo: "2024-010",
       year: 2,
       batch: "IT-1",
@@ -57,5 +57,11 @@ describe("backend student CSV import parser", () => {
       { row: 3, error: "DOB must be YYYY-MM-DD or DD-MM-YYYY" },
       { row: 4, error: "Year must be 1, 2, 3, or 4" },
     ]);
+  });
+
+  it("stores name, roll number and section in capitals", () => {
+    const res = parseStudentImportCsv("name,roll_no,dob,section\nravi kumar,24981a05yr,2005-05-15,cse-c3", PEPPER);
+    const row = res.valid[0];
+    assert.deepEqual([row.name, row.rollNo, row.batch], ["RAVI KUMAR", "24981A05YR", "CSE-C3"]);
   });
 });
