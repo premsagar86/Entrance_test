@@ -10,7 +10,7 @@ const FAQ: [string, string][] = [
   ["What if my internet drops or I refresh the page?", "Your answers save automatically. Reopen the test from your dashboard and you will continue with the time that is left."],
   ["What happens when time runs out?", "The test submits automatically with the answers you have saved."],
   ["When can I see my result?", "Straight after submitting, unless your institute is holding results. Held results show as pending and appear in My Results once released."],
-  ["I cannot log in.", "Use your registered email with either your date of birth (YYYY-MM-DD) or your roll number. After several failed attempts you are locked out for a short while. Contact your institute if your details are wrong."],
+  ["I cannot log in.", "Select your year and your section (for example CSE-C3), then enter your roll number. After several failed attempts you are locked out for a short while. Contact your institute if your details are wrong."],
   ["A test I expected is not listed.", "Tests appear only after your institute publishes and assigns them to you. Check again later or ask your institute."],
 ];
 

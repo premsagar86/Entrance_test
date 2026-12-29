@@ -1,6 +1,6 @@
 # Aptitude Test Platform
 
-Timed MCQ entrance/aptitude exams. Admins upload question documents, review and publish tests, assign them to a pre-registered student roster and view ranked results. Students log in with Email + DOB (or Roll No), take a server-timed test and see their result.
+Timed MCQ entrance/aptitude exams. Admins upload question documents, review and publish tests, assign them to a pre-registered student roster and view ranked results. Students log in with their year, section and roll number, take a server-timed test and see their result.
 
 **Stack:** Next.js 14 (App Router), TypeScript, Prisma + PostgreSQL, Tailwind. Parsers: DOCX, PDF, XLSX/CSV, with an optional Gemini fallback for scanned files.
 

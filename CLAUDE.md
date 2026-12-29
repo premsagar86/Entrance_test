@@ -38,7 +38,7 @@ One Next.js app serves both the pages and the API (`src/app/api/**`) on a single
 - State-changing requests must pass `assertSameOrigin`: matching `Origin`/`Host` **and** `x-requested-with: fetch`. `parseJson` (`src/lib/http.ts`) does this and also applies a body size cap and Zod validation; handlers without a JSON body call `assertSameOrigin` directly. Browser code should go through `src/lib/client-api.ts`, which sends the header.
 - Handler pattern: `try { assertSameOrigin / parseJson, require*, parseParam, ... } catch (e) { return handleError(e) }`, throwing `HttpError` for expected failures.
 - Middleware sets a per-request CSP nonce. The root layout calls `headers()` so pages render dynamically and receive it. New external scripts, styles or connections need a CSP change in the middleware.
-- Admin sign-in is email + phone number (the phone acts as the password). Students sign in with email + DOB or roll number. DOBs are stored as an HMAC with `DOB_PEPPER`, which must never change once students exist.
+- Admin sign-in is email + phone number (the phone acts as the password). Students sign in by selecting year and section (the student's `batch`, e.g. `CSE-C3`) and entering the roll number; a record with no `year` accepts any year. DOBs are stored as an HMAC with `DOB_PEPPER`, which must never change once students exist.
 
 ### Exam lifecycle (spans several files)
 - **Publish** (`api/admin/tests/[id]/publish`) requires a valid answer key on every question and fixes `totalMarks`.

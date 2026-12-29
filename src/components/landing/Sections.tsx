@@ -31,7 +31,7 @@ const LANES: { role: string; blurb: string; steps: { icon: LucideIcon; title: st
     role: "students",
     blurb: "A calm test screen and your results in one place.",
     steps: [
-      { icon: LogIn, title: "Sign in", text: "Use your registered email with roll number or date of birth." },
+      { icon: LogIn, title: "Sign in", text: "Select your year and section, then enter your roll number." },
       { icon: TimerReset, title: "Take the test", text: "Mark for review, jump around, answers autosave." },
       { icon: Award, title: "See your score", text: "Instant, unless your admin holds results for release." },
     ],
@@ -114,11 +114,11 @@ export function Features() {
 
 /* ----------------------------------- FAQ ---------------------------------- */
 const FAQ: [string, string][] = [
-  ["How do students get an account?", "Students sign up with details your institute has registered, then sign in with their email and roll number or date of birth."],
+  ["How do students get an account?", "Your institute adds students to its list. They then sign in with their year, section and roll number."],
   ["How many times can a student take a test?", "Once. The timer starts when they press Start and cannot be paused."],
   ["What if the internet drops or the page is refreshed?", "Answers autosave. Reopening the test continues with the time that is left."],
   ["When are results shown?", "Straight after submitting, unless the admin chooses to hold them. Held results appear once released."],
-  ["I cannot sign in.", "Check you are using the registered email. After several failed attempts there is a short lockout. Contact your institute to confirm your details."],
+  ["I cannot sign in.", "Check the year and section you selected, and that your roll number is exact. After several failed attempts there is a short lockout. Contact your institute to confirm your details."],
 ];
 
 export function Faq() {
@@ -158,7 +158,6 @@ export function FinalCta({ viewer }: { viewer: Viewer }) {
             {viewer === null ? (
               <>
                 <Link href="/login" className="inline-flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-white px-7 text-sm font-semibold text-brand-800 transition hover:-translate-y-0.5 sm:w-auto">Student sign in <ArrowRight className="h-4 w-4" /></Link>
-                <Link href="/signup" className="inline-flex h-12 w-full items-center justify-center rounded-xl border border-white/50 px-7 text-sm font-semibold text-white transition hover:bg-white/10 sm:w-auto">Create account</Link>
               </>
             ) : (
               <Link href={portalHref(viewer)} className="inline-flex h-12 items-center justify-center gap-2 rounded-xl bg-white px-7 text-sm font-semibold text-brand-800 transition hover:-translate-y-0.5">Open my portal <ArrowRight className="h-4 w-4" /></Link>
@@ -193,7 +192,6 @@ export function Footer() {
         <div>
           <p className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-500">Sign in</p>
           <ul className="mt-4 space-y-2.5 text-sm">
-            <li><Link href="/signup" className={link}>Student sign up</Link></li>
             <li><Link href="/login" className={link}>Student sign in</Link></li>
             <li><Link href="/admin/login" className={link}>Admin</Link></li>
           </ul>

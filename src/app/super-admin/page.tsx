@@ -5,9 +5,7 @@ import {
   Activity,
   BookOpen,
   Building2,
-  Check,
   ChevronRight,
-  Copy,
   PauseCircle,
   Pencil,
   PlayCircle,
@@ -105,7 +103,6 @@ export default function SuperAdminDashboardPage() {
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [modalAdmin, setModalAdmin] = useState<AdminRow | "new" | null>(null);
-  const [copiedId, setCopiedId] = useState<string | null>(null);
 
   const path = `/api/super-admin/dashboard?q=${encodeURIComponent(query)}&status=${status}&sort=${sort}`;
 
@@ -165,14 +162,6 @@ export default function SuperAdminDashboardPage() {
     toast(`${row.college} (${row.name}) deleted.`);
     setExpandedId((prev) => (prev === row.id ? null : prev));
     void load();
-  }
-
-  function copyJoinLink(row: AdminRow) {
-    const url = `${window.location.origin}/signup?code=${encodeURIComponent(row.inviteCode)}`;
-    navigator.clipboard?.writeText(url).catch(() => {});
-    setCopiedId(row.id);
-    toast(`Copied student signup link for ${row.college}.`);
-    window.setTimeout(() => setCopiedId((prev) => (prev === row.id ? null : prev)), 2000);
   }
 
   const stats = data?.stats;
@@ -330,9 +319,6 @@ export default function SuperAdminDashboardPage() {
                         </Expand>
 
                         <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-slate-200/70 pt-2.5">
-                          <Button small variant="ghost" onClick={() => copyJoinLink(a)} className="mr-auto">
-                            {copiedId === a.id ? <><Check className="h-3.5 w-3.5 text-emerald-600" /> Copied</> : <><Copy className="h-3.5 w-3.5" /> {a.inviteCode}</>}
-                          </Button>
                           <Button small variant="ghost" onClick={() => setModalAdmin(a)}>
                             <Pencil className="h-3.5 w-3.5" /> Edit
                           </Button>
@@ -353,7 +339,7 @@ export default function SuperAdminDashboardPage() {
                   <table className="tbl min-w-[860px]">
                     <thead>
                       <tr>
-                        <th>College &amp; Code</th>
+                        <th>College</th>
                         <th>Admin Contact</th>
                         <th>Students</th>
                         <th>Tests (Live)</th>
@@ -373,18 +359,6 @@ export default function SuperAdminDashboardPage() {
                                   <Avatar name={a.college || a.name} size={34} />
                                   <div className="min-w-0">
                                     <p className="truncate font-semibold text-slate-900">{a.college}</p>
-                                    <button
-                                      type="button"
-                                      onClick={(e) => {
-                                        e.stopPropagation();
-                                        copyJoinLink(a);
-                                      }}
-                                      title="Copy student signup link"
-                                      className="mt-0.5 inline-flex items-center gap-1 rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] font-medium text-slate-600 hover:bg-brand-50 hover:text-brand-700"
-                                    >
-                                      {a.inviteCode}
-                                      {copiedId === a.id ? <Check className="h-3 w-3 text-emerald-600" /> : <Copy className="h-3 w-3" />}
-                                    </button>
                                   </div>
                                 </div>
                               </td>

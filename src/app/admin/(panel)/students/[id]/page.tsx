@@ -372,9 +372,7 @@ export default function StudentDetailPage() {
               <div className="flex justify-between gap-2">
                 <dt className="text-slate-500">Login credentials</dt>
                 <dd className="font-medium text-slate-800">
-                  {[student.rollNo ? "Roll no" : null, student.hasDob ? "DOB" : null, student.hasPassword ? "Password" : null]
-                    .filter(Boolean)
-                    .join(" · ") || "None"}
+                  {student.rollNo ? "Year, section + roll no" : "None (no roll number)"}
                 </dd>
               </div>
               <div className="flex justify-between gap-2">

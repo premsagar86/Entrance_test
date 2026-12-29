@@ -1,24 +1,26 @@
 "use client";
 
-import { useState, type CSSProperties } from "react";
+import { useEffect, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
-import { Hash } from "lucide-react";
 import { motion } from "motion/react";
-import { postJson } from "@/lib/client-api";
+import { api, postJson } from "@/lib/client-api";
+import { ACADEMIC_YEARS } from "@/lib/academic-years";
 import { SPRING_UI } from "@/components/motion";
 // Turnstile verification temporarily disabled for slow/restricted networks (kept commented, not removed):
 // import { resolveTurnstileSiteKey, Turnstile } from "@/components/Turnstile";
 import { ErrorText, SubmitButton } from "@/components/ui";
-import { FloatField } from "@/components/auth/FloatField";
+import { FloatField, SelectField } from "@/components/auth/FloatField";
 import { LegalNotice } from "@/components/auth/LegalNotice";
 
 const stg = (i: number) => ({ "--i": i }) as CSSProperties;
 
-export function StudentLoginForm({ onSwitchToSignUp }: { active: boolean; turnstileSiteKey?: string; onSwitchToSignUp?: () => void }) {
-  // const siteKey = resolveTurnstileSiteKey(_turnstileSiteKey);
+export function StudentLoginForm() {
+  // const siteKey = resolveTurnstileSiteKey(turnstileSiteKey);
   const router = useRouter();
   const [rollNo, setRollNo] = useState("");
-  const [dob, setDob] = useState("");
+  const [year, setYear] = useState("");
+  const [section, setSection] = useState("");
+  const [sections, setSections] = useState<string[]>([]);
   // const [token, setToken] = useState("");
   // const [resetKey, setResetKey] = useState(0);
   const [error, setError] = useState("");
@@ -31,14 +33,22 @@ export function StudentLoginForm({ onSwitchToSignUp }: { active: boolean; turnst
     setErrKey((k) => k + 1);
   };
 
+  useEffect(() => {
+    api<{ items: string[] }>("GET", "/api/auth/sections").then((res) => {
+      if (res.ok) setSections(res.data.items);
+      else setError("Could not load the sections. Please refresh the page.");
+    });
+  }, []);
+
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     // if (siteKey && !token) return fail("Please complete the verification.");
     setBusy(true);
     const res = await postJson("/api/auth/student/login", {
-      rollNo: rollNo.trim(),
-      dob,
+      rollNo: rollNo.trim().toUpperCase(),
+      year: Number(year),
+      section,
       // ...(token ? { turnstile: token } : {}),
     });
     setBusy(false);
@@ -58,27 +68,37 @@ export function StudentLoginForm({ onSwitchToSignUp }: { active: boolean; turnst
 
   return (
     <form onSubmit={onSubmit} className="space-y-4">
-      <div className="stg" style={stg(0)}>
+      <div className="stg grid grid-cols-2 gap-4" style={stg(0)}>
+        <SelectField label="Year" value={year} onChange={(e) => setYear(e.target.value)}>
+          <option value="" disabled>
+            Select
+          </option>
+          {ACADEMIC_YEARS.map((y) => (
+            <option key={y.value} value={y.value}>
+              {y.label}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField label="Section" value={section} onChange={(e) => setSection(e.target.value)}>
+          <option value="" disabled>
+            Select
+          </option>
+          {sections.map((s) => (
+            <option key={s} value={s}>
+              {s}
+            </option>
+          ))}
+        </SelectField>
+      </div>
+      <div className="stg" style={stg(1)}>
         <FloatField
-          label="Roll number (User ID)"
-          icon={Hash}
-          type="text"
-          autoComplete="username"
+          label="Roll number"
+          secret
+          autoComplete="current-password"
           maxLength={40}
           required
           value={rollNo}
           onChange={(e) => setRollNo(e.target.value)}
-        />
-      </div>
-      <div className="stg" style={stg(1)}>
-        <FloatField
-          label="Date of birth (Password)"
-          alwaysFloat
-          type="date"
-          autoComplete="off"
-          required
-          value={dob}
-          onChange={(e) => setDob(e.target.value)}
         />
       </div>
       {/* {_active && <Turnstile siteKey={siteKey} onToken={onToken} resetKey={resetKey} />} */}
@@ -92,16 +112,7 @@ export function StudentLoginForm({ onSwitchToSignUp }: { active: boolean; turnst
         <LegalNotice action="signing in" />
       </div>
       <p className="stg text-center text-xs text-slate-500" style={stg(3)}>
-        {onSwitchToSignUp ? (
-          <>
-            New student?{" "}
-            <button type="button" onClick={onSwitchToSignUp} className="font-semibold text-brand-600 hover:underline">
-              Create an account
-            </button>
-          </>
-        ) : (
-          "Can't sign in? Contact your institute to check your registered details."
-        )}
+        Can&apos;t sign in? Contact your institute to check your registered details.
       </p>
     </form>
   );

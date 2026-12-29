@@ -17,9 +17,6 @@ export function Hero({ viewer }: { viewer: Viewer }) {
               <Link href="/login" className={CTA}>
                 Student sign in <ArrowRight className="h-4 w-4" />
               </Link>
-              <Link href="/signup" className="text-sm font-semibold text-slate-700 underline-offset-4 transition hover:text-brand-600 hover:underline">
-                New here? Sign up
-              </Link>
               <p className="text-sm text-slate-500">
                 Running the exam?{" "}
                 <Link href="/admin/login" className="font-semibold text-brand-700 underline-offset-4 hover:underline">

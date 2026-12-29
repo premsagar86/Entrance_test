@@ -12,7 +12,7 @@ An online aptitude test platform with two kinds of users.
 
 | Admin can | Student can |
 |---|---|
-| Sign in | Sign in with email + date of birth, or email + roll number |
+| Sign in | Sign in with year + section + roll number |
 | Add or import students and group them in batches | See assigned tests |
 | Upload question papers, then check and correct the questions and answer key | Take a timed test with autosave |
 | Create, publish and assign tests | Submit, or have the test closed after time runs out |

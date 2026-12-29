@@ -3,12 +3,13 @@
 import Image from "next/image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Clock, FileUp, ShieldCheck, Trophy, Users } from "lucide-react";
-import { HERO_SLIDES, SLIDE_DIRECTION, SLIDE_HOLD_MS, type AboutSlide, type FeatureSlide } from "@/components/landing/hero-slides";
+import { LANDING_SLIDES, SLIDE_DIRECTION, SLIDE_HOLD_MS, type AboutSlide, type FeatureSlide } from "@/components/landing/hero-slides";
 
 const ICONS = { clock: Clock, shield: ShieldCheck, users: Users, trophy: Trophy, upload: FileUp };
 
 /** Moving right = same slides walked in reverse order. */
-const SLIDES = SLIDE_DIRECTION === "left" ? HERO_SLIDES : [...HERO_SLIDES].reverse();
+const CAROUSEL = LANDING_SLIDES.filter((s) => !(s.kind === "about" && s.notInCarousel));
+const SLIDES = SLIDE_DIRECTION === "left" ? CAROUSEL : [...CAROUSEL].reverse();
 const N = SLIDES.length;
 
 export function HeroCarousel() {
@@ -173,10 +174,20 @@ export function HeroCarousel() {
 
 function Feature({ slide, first }: { slide: FeatureSlide; first: boolean }) {
   const Icon = ICONS[slide.icon];
+  if (slide.image && slide.posterAlt) {
+    return (
+      <div className="relative h-full overflow-hidden bg-slate-950">
+        {/* Blurred copy fills the space around the poster so nothing has to be cropped. */}
+        <Image src={slide.image} alt="" aria-hidden fill sizes="10vw" className="scale-110 object-cover opacity-60 blur-2xl" />
+        <Image src={slide.image} alt={slide.posterAlt} fill sizes="100vw" priority={first} className="object-contain" />
+      </div>
+    );
+  }
   if (slide.image) {
     return (
       <div className="relative flex h-full items-end overflow-hidden bg-slate-950 text-white">
-        <Image src={slide.image} alt="" fill sizes="100vw" priority={first} className="object-cover object-center" />
+        {slide.showWhole && <Image src={slide.image} alt="" aria-hidden fill sizes="10vw" className="scale-110 object-cover opacity-60 blur-2xl" />}
+        <Image src={slide.image} alt="" fill sizes="100vw" priority={first} className={`object-center ${slide.showWhole ? "object-contain" : "object-cover"}`} />
         <div aria-hidden className="absolute inset-x-0 bottom-0 h-3/5 bg-gradient-to-t from-slate-950/85 via-slate-950/45 to-transparent" />
         <div className="relative mx-auto w-full max-w-6xl px-6 pb-14 sm:px-10 sm:pb-16">
           <p className="font-mono text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-300">{slide.eyebrow}</p>

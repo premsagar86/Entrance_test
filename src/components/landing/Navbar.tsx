@@ -81,8 +81,8 @@ export function Navbar({ viewer }: { viewer: Viewer }) {
               ))}
               {viewer === null && (
                 <>
-                  <Link href="/signup" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2.5 text-sm font-semibold text-brand-700 hover:bg-orange-50">
-                    Student sign up
+                  <Link href="/login" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2.5 text-sm font-semibold text-brand-700 hover:bg-orange-50">
+                    Student sign in
                   </Link>
                   <Link href="/admin/login" onClick={() => setOpen(false)} className="block rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 hover:bg-orange-50">
                     Admin sign in

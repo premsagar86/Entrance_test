@@ -14,7 +14,7 @@ export default async function AdminPanelLayout({ children }: { children: React.R
 
   return (
     <ToastProvider>
-      <AdminSidebar adminName={admin.name} college={admin.college} inviteCode={admin.inviteCode}>
+      <AdminSidebar adminName={admin.name} college={admin.college}>
         <main className="mx-auto min-w-0 max-w-7xl px-4 py-6 sm:px-8 lg:py-8">{children}</main>
       </AdminSidebar>
     </ToastProvider>

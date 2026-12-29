@@ -2,9 +2,9 @@ import Image from "next/image";
 import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { Reveal } from "@/components/landing/Reveal";
-import { HERO_SLIDES, type AboutSlide } from "@/components/landing/hero-slides";
+import { LANDING_SLIDES, type AboutSlide } from "@/components/landing/hero-slides";
 
-const LEADERS = HERO_SLIDES.filter((s): s is AboutSlide => s.kind === "about");
+const LEADERS = LANDING_SLIDES.filter((s): s is AboutSlide => s.kind === "about");
 
 /** Short "meet the team" teaser. Full messages live on /about. */
 export function Leadership() {
@@ -22,7 +22,7 @@ export function Leadership() {
             </Link>
           </div>
         </Reveal>
-        <div className="mt-8 grid gap-5 md:grid-cols-2">
+        <div className={`mt-8 grid gap-5 ${LEADERS.length > 1 ? "md:grid-cols-2" : "max-w-xl"}`}>
           {LEADERS.map((l, i) => (
             <Reveal key={l.id} delay={i * 90}>
               <Link href={`/about#${l.id}`} className="card-hover flex h-full items-center gap-5 rounded-3xl border border-orange-100 bg-surface p-5 sm:gap-6 sm:p-6">

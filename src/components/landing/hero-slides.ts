@@ -17,8 +17,12 @@ export type FeatureSlide = {
   title: string;
   text: string;
   icon: "clock" | "shield" | "users" | "trophy" | "upload";
-  /** Optional background photo in /public/hero, e.g. "/hero/slide-1.jpg". Gradient is used when empty. */
+  /** Optional background photo in /public/hero, e.g. "/hero/slide-1.png". Gradient is used when empty. */
   image?: string;
+  /** Set when the image is a finished poster: shown whole with no text on top. This is its alt text. */
+  posterAlt?: string;
+  /** Show the background photo whole instead of cropping it to fill the slide. */
+  showWhole?: boolean;
 };
 
 export type AboutSlide = {
@@ -35,6 +39,10 @@ export type AboutSlide = {
   role: string;
   image: string;
   imageAlt: string;
+  /** Shown on /about only. */
+  hideOnLanding?: boolean;
+  /** Left out of the top carousel; still listed under Leadership and on /about. */
+  notInCarousel?: boolean;
 };
 
 export type HeroSlide = FeatureSlide | AboutSlide;
@@ -42,12 +50,35 @@ export type HeroSlide = FeatureSlide | AboutSlide;
 export const HERO_SLIDES: HeroSlide[] = [
   {
     kind: "feature",
+    id: "fair-clock",
+    eyebrow: "Fair for everyone",
+    title: "One clock. Every student.",
+    text: "The server keeps the time and autosave protects every answer.",
+    icon: "shield",
+    image: "/hero/slide-3.png",
+    showWhole: true,
+  },
+  {
+    kind: "feature",
     id: "run-themselves",
     eyebrow: "Online entrance tests",
     title: "Exams that run themselves.",
     text: "Timed tests on any device, scored the moment you submit.",
     icon: "clock",
-    image: "/hero/slide-1.jpg",
+    image: "/hero/slide-1.png",
+    posterAlt:
+      "Secret of Mind. When mind is weak, situation is a problem. When mind is balanced, situation is challenge. When mind is strong, situation becomes an opportunity.",
+  },
+  {
+    kind: "feature",
+    id: "prepare-future",
+    eyebrow: "Motivation",
+    title: "Prepare your future.",
+    text: "Steady effort today builds tomorrow.",
+    icon: "trophy",
+    image: "/hero/slide-2.png",
+    posterAlt:
+      "Prepare Your Future. When effort is small, tomorrow is a regret. When effort is steady, tomorrow is a foundation. When effort is relentless, tomorrow becomes a destiny. Attributed to Abraham Lincoln.",
   },
   {
     kind: "about",
@@ -65,6 +96,7 @@ export const HERO_SLIDES: HeroSlide[] = [
     role: "INFONIS",
     image: "/hero/ceo.jpeg",
     imageAlt: "CEO of INFONIS",
+    notInCarousel: true,
   },
   {
     kind: "about",
@@ -82,13 +114,9 @@ export const HERO_SLIDES: HeroSlide[] = [
     role: "INFONIS",
     image: "/hero/executive-director.jpg",
     imageAlt: "Executive Director of INFONIS",
-  },
-  {
-    kind: "feature",
-    id: "fair-clock",
-    eyebrow: "Fair for everyone",
-    title: "One clock. Every student.",
-    text: "The server keeps the time and autosave protects every answer.",
-    icon: "shield",
+    hideOnLanding: true,
   },
 ];
+
+/** Slides shown on the landing page. */
+export const LANDING_SLIDES = HERO_SLIDES.filter((s) => !(s.kind === "about" && s.hideOnLanding));

@@ -817,7 +817,7 @@ export default function StudentsPage() {
             <Empty
               icon={GraduationCap}
               title={query || batchFilter || band !== "all" || testFilter ? "No students match these filters" : "No students yet"}
-              text={query || batchFilter || band !== "all" || testFilter ? "Try clearing your batch, search, or performance filter." : "Add a student, import a CSV, or let students self-sign up."}
+              text={query || batchFilter || band !== "all" || testFilter ? "Try clearing your batch, search, or performance filter." : "Add a student or import a CSV."}
             />
           ) : (
             <>
@@ -1185,7 +1185,7 @@ function StudentForm({
             isEdit
               ? hasExistingDob
                 ? "DOB is currently set. Leave blank to keep it."
-                : "No DOB set yet (roll number / password login)."
+                : "No DOB set yet."
               : undefined
           }
         />
@@ -1295,7 +1295,7 @@ function ImportPanel({ onDone }: { onDone: () => void }) {
       index={1}
       icon={Upload}
       title="Import from CSV"
-      description="Columns: name, roll_no (or rollNo), dob (YYYY-MM-DD or DD-MM-YYYY), section (or batch). Optional: year (1-4), email. Up to 2000 rows."
+      description="Columns: name, roll_no (or rollNo), dob (YYYY-MM-DD or DD-MM-YYYY), section (or batch, written as department-section, e.g. CSE-A). Optional: year (1-4), email. Up to 2000 rows."
     >
       <div className="flex flex-wrap gap-2">
         <input ref={input} type="file" accept=".csv,text/csv" className="hidden" onChange={onFile} />

@@ -13,11 +13,11 @@ const SECTIONS: LegalSection[] = [
   {
     title: "Information we collect",
     bullets: [
-      "Student details: name, email address, roll number, date of birth, year, batch or section, and college. You enter these when you sign up, or your institute adds them.",
+      "Student details: name, email address, roll number, date of birth, year, batch or section, and college. Your institute adds these.",
       "Administrator details: name, email address, phone number and college.",
       "Exam activity: when you start and submit a test, the answers you save, your score, and your result history.",
       "Exam monitoring: while a test is open we record when you switch tabs, leave the window, exit full screen or open the test in a second tab.",
-      "Technical data: your IP address, used to limit repeated sign-in and sign-up attempts, and a log of actions such as sign-ins and test starts.",
+      "Technical data: your IP address, used to limit repeated sign-in attempts, and a log of actions such as sign-ins and test starts.",
       "Documents that administrators upload to create tests.",
     ],
     paragraphs: ["We do not use your camera, microphone or location, and we do not take payments."],

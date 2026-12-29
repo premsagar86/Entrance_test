@@ -12,7 +12,6 @@ $env:DATABASE_URL = $db
 $env:DIRECT_URL = $db
 $env:PORT = "4001"
 $env:LOGIN_IP_LIMIT = "100000"
-$env:SIGNUP_IP_LIMIT = "100000"
 $env:LOGIN_EMAIL_LIMIT = "1000"
 
 Set-Location "$PSScriptRoot\..\..\backend"

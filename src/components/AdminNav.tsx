@@ -7,10 +7,8 @@ import { usePathname, useRouter } from "next/navigation";
 import {
   BookOpen,
   Building2,
-  Check,
   ChevronLeft,
   Compass,
-  Copy,
   FileUp,
   HelpCircle,
   Home,
@@ -56,12 +54,10 @@ const STUDENT_ITEMS: NavItem[] = [
 export function AdminSidebar({
   adminName,
   college,
-  inviteCode,
   children,
 }: {
   adminName: string;
   college?: string;
-  inviteCode?: string;
   children: ReactNode;
 }) {
   return (
@@ -71,7 +67,6 @@ export function AdminSidebar({
       panelLabel="Admin Panel"
       logoutTo="/admin/login"
       items={ADMIN_ITEMS}
-      inviteCode={inviteCode}
     >
       {children}
     </PortalSidebar>
@@ -146,7 +141,6 @@ function PortalSidebar({
   panelLabel,
   logoutTo,
   items,
-  inviteCode,
   children,
 }: {
   name: string;
@@ -154,23 +148,13 @@ function PortalSidebar({
   panelLabel: string;
   logoutTo: string;
   items: NavItem[];
-  inviteCode?: string;
   children: ReactNode;
 }) {
   const path = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
   const [open, setOpen] = useState(false);
-  const [copiedCode, setCopiedCode] = useState(false);
   useTabGuard("portal");
-
-  const copySignupLink = () => {
-    if (!inviteCode) return;
-    const url = `${window.location.origin}/signup?code=${encodeURIComponent(inviteCode)}`;
-    navigator.clipboard?.writeText(url).catch(() => {});
-    setCopiedCode(true);
-    window.setTimeout(() => setCopiedCode(false), 1800);
-  };
 
   const warmRoute = (href: string) => {
     router.prefetch(href);
@@ -283,19 +267,6 @@ function PortalSidebar({
 
   const footer = (compact: boolean) => (
     <div className="border-t border-orange-100 p-3">
-      {!compact && inviteCode && (
-        <button
-          type="button"
-          onClick={copySignupLink}
-          title="Copy student signup link"
-          className="mb-2 flex w-full items-center justify-between gap-2 rounded-lg border border-brand-200/70 bg-brand-50/60 px-2.5 py-1.5 text-left text-xs transition hover:bg-brand-50"
-        >
-          <span className="min-w-0 truncate font-mono font-semibold text-brand-700">Code: {inviteCode}</span>
-          <span className="inline-flex shrink-0 items-center gap-1 font-medium text-brand-600">
-            {copiedCode ? <><Check className="h-3.5 w-3.5 text-emerald-600" /> Copied</> : <><Copy className="h-3.5 w-3.5" /> Link</>}
-          </span>
-        </button>
-      )}
       {!compact && (
         <div className="mb-2 flex items-center gap-2.5 px-3 py-1.5">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-100 text-sm font-semibold text-brand-700">

@@ -19,7 +19,7 @@ const SECTIONS: LegalSection[] = [
   {
     title: "Your account",
     bullets: [
-      "Give true details when you sign up, and only sign up for yourself.",
+      "Sign in only with your own details.",
       "Keep your sign-in details private. You are responsible for activity on your account.",
       "Signing in on another device or browser ends your earlier session.",
       "Tell your institute if you think someone else has used your account.",
